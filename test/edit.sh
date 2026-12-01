@@ -79,3 +79,13 @@ grep -q '^        \[ { "type": "button", "text": "Loud", "tap": "set settings.vo
 ! s insert settings 'rows[9]' '[]' 2> /dev/null || die "insert: past the end"
 ! s remove settings 'rows[1][0].max' 2> /dev/null || die "remove: a key (unset's)"
 ok "move within a nested row; into itself, past the end and a key refused"
+
+# A problem the file had moves with what has it: no new one, so the move is
+# saved (its path changes, rows[1][0] to rows[0][0]); a new one still is not.
+cp "$work/original.json" "$file"
+s --force set settings 'rows[1][0].bind' nope.before > /dev/null 2>&1
+s move settings 'rows[1]' 'rows[0]' > /dev/null 2> "$work/err.txt" ||
+    die "move: refused for a problem the file had: $(cat "$work/err.txt")"
+s get settings 'rows[0][0].bind' | grep -q nope.before || die "move: the row with its problem at the top"
+! s set settings 'rows[2][0].bind' nope.again 2> /dev/null || die "set: a second problem of its kind saved"
+ok "a problem the file had moves with its widget; a new one is still refused"

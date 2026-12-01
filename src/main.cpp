@@ -428,17 +428,46 @@ void keep_undo(const fs::path &file, std::string_view before,
   return sqgui::json_string(typed);
 }
 
-/// The problems a layout has, as "where: what" lines.
-[[nodiscard]] std::vector<std::string> problems_of(const App &app,
-                                                   std::string_view name) {
+/// One of a layout's problems: its "where: what" line, and the what alone.
+struct Problem {
+  std::string line;
+  std::string what;
+};
+
+/// The problems a layout has.
+[[nodiscard]] std::vector<Problem> problems_of(const App &app,
+                                               std::string_view name) {
   const std::string file = std::string(name) + ".json";
-  std::vector<std::string> out;
+  std::vector<Problem> out;
   for (const sq::gui::FileProblem &p : app.problems) {
     if (p.where == file || p.where.starts_with(file + ":")) {
-      out.push_back(std::format("{}: {}", p.where, p.what));
+      out.push_back({std::format("{}: {}", p.where, p.what), p.what});
     }
   }
   return out;
+}
+
+/// The problems in `has` that `had` did not have, by what is wrong, not
+/// where: a move takes a problem the file had with what it moves (its path
+/// changes, rows[0][2].tap to rows[0][0].tap), and that is no new one. As
+/// many of each as there are more of than before.
+[[nodiscard]] std::vector<std::string>
+added_problems(const std::vector<Problem> &had,
+               const std::vector<Problem> &has) {
+  std::map<std::string, std::size_t> before;
+  for (const Problem &p : had) {
+    ++before[p.what];
+  }
+  std::vector<std::string> added;
+  for (const Problem &p : has) {
+    if (auto found = before.find(p.what);
+        found != before.end() && found->second > 0) {
+      --found->second;
+    } else {
+      added.push_back(p.line);
+    }
+  }
+  return added;
 }
 
 /// Write `after` over the layout's file, check it, and keep it or put back
@@ -451,19 +480,14 @@ int save_edit(const App &app, std::string_view name, const fs::path &file,
     std::println("{}", as_json ? R"({"changed": false})" : "no change");
     return 0;
   }
-  const std::vector<std::string> had = problems_of(app, name);
+  const std::vector<Problem> had = problems_of(app, name);
   if (!write_text(file, after)) {
     std::println(stderr, "sqgui: {} could not be written", file.string());
     return 1;
   }
   const App now = read_app(app.files);
-  const std::vector<std::string> has = problems_of(now, name);
-  std::vector<std::string> added;
-  for (const std::string &p : has) {
-    if (std::ranges::find(had, p) == had.end()) {
-      added.push_back(p);
-    }
-  }
+  const std::vector<Problem> has = problems_of(now, name);
+  const std::vector<std::string> added = added_problems(had, has);
   if (!added.empty() && !force) {
     if (!write_text(file, before)) {
       std::println(stderr, "sqgui: {} could not be put back; it holds the edit",
@@ -483,8 +507,8 @@ int save_edit(const App &app, std::string_view name, const fs::path &file,
   }
   if (as_json) {
     JsonValue::Array problems;
-    for (const std::string &p : has) {
-      problems.emplace_back(p);
+    for (const Problem &p : has) {
+      problems.emplace_back(p.line);
     }
     std::println("{}",
                  json_text(JsonValue(JsonValue::Object{

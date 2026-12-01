@@ -324,6 +324,13 @@ int Face::draw_node( sq::tui::View &view, const JsonValue &node, int x, int y, i
         } else {
             put( std::string( static_cast<std::size_t>( width ), '-' ), style );
         }
+    } else if( type == "number_field" ) {
+        // − its value +: its minimum (bound: its address), there being no model.
+        std::string low = word( node.find( "min" ) );
+        if( low.empty() ) {
+            low = "0";
+        }
+        put( "[- " + ( bind.empty() ? low : "<" + bind + ">" ) + " +]", style );
     } else if( type == "choice" ) {
         // Its value (bound: its address, there being no model), and an arrow.
         std::string first;

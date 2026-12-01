@@ -150,7 +150,8 @@ int main()
             << R"({ "names": { "skin.look": { "type": "text", "verbs": ["state", "set"] } } })";
         std::ofstream( place / "layouts" / "looks.json" )
             << R"({ "rows": [ [ { "type": "choice", "items": ["Dark", "Light"] } ],
-                             [ { "type": "choice", "items": ["Dark", "Light"], "bind": "skin.look" } ] ] })";
+                             [ { "type": "choice", "items": ["Dark", "Light"], "bind": "skin.look" } ],
+                             [ { "type": "number_field", "min": 2, "max": 9 } ] ] })";
         sqgui::Files scratch;
         scratch.names = ( place / "names.json" ).string();
         scratch.layouts = ( place / "layouts" ).string();
@@ -162,6 +163,7 @@ int main()
         const std::string drawn = shown( wide );
         CHECK( drawn.find( "[Dark v]" ) != std::string::npos );
         CHECK( drawn.find( "[<skin.look> v]" ) != std::string::npos );
+        CHECK( drawn.find( "[- 2 +]" ) != std::string::npos ); // a number field (1.12.0)
         std::filesystem::remove_all( place );
     }
 

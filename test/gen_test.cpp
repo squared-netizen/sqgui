@@ -206,6 +206,17 @@ void runs_again()
     std::ofstream( blocked ) << "a file, not a folder";
     CHECK( run( "--names " + ( fixture / "names.json" ).string() + " --out " + blocked + "/gen", printed ) == 1 );
     CHECK( printed.find( "could not make" ) != std::string::npos );
+
+    // A button's icon (squared-core 1.9.0): written after row_uid, as
+    // declared. Not in test/gen, the gate's fixture: sqgen had no icons.
+    const fs::path icons = home / "icons";
+    fs::create_directories( icons / "layouts" );
+    std::ofstream( icons / "layouts" / "tools.json" )
+        << R"({ "rows": [ [ { "type": "button", "text": "Edit", "icon": "md-pencil" } ] ] })";
+    CHECK( run( "--layouts " + ( icons / "layouts" ).string() + " --out " + ( icons / "gen" ).string(), printed ) == 0 );
+    const std::string written = text_of( icons / "gen" / "layouts.cpp" );
+    CHECK( written.find( ".icon = " ) != std::string::npos );
+    CHECK( written.find( "md-pencil" ) != std::string::npos );
     fs::remove_all( home );
 }
 

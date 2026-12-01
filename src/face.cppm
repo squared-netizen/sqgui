@@ -324,6 +324,14 @@ int Face::draw_node( sq::tui::View &view, const JsonValue &node, int x, int y, i
         } else {
             put( std::string( static_cast<std::size_t>( width ), '-' ), style );
         }
+    } else if( type == "choice" ) {
+        // Its value (bound: its address, there being no model), and an arrow.
+        std::string first;
+        if( const JsonValue *items = node.find( "items" ); items != nullptr && items->array_if() != nullptr &&
+                                                           !items->array_if()->empty() ) {
+            first = text_of( &items->array_if()->front() );
+        }
+        put( "[" + ( bind.empty() ? first : "<" + bind + ">" ) + " v]", style );
     } else if( type == "space" ) {
         // An empty cell: a place kept, where a widget can go.
         put( std::string( static_cast<std::size_t>( std::max( 1, std::min( width, 3 ) ) ), '.' ), faint() );

@@ -16,6 +16,8 @@
 //   sqgui remove LAYOUT PATH         take a widget or row out of its list
 //   sqgui move LAYOUT FROM TO        the widget or row at FROM, to be at TO
 //   sqgui undo LAYOUT                the file as it was before sqgui's last edit
+//   sqgui batch LAYOUT EDITS         several edits as one: checked once, saved
+//                                    once, one step for undo
 //
 //   --app DIR      the app's folder: DIR/names.json and DIR/layouts/
 //   --names FILE   names.json, and --layouts DIR the layout folder, one by one
@@ -66,6 +68,9 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "  move LAYOUT FROM TO the widget or row at FROM, to be at TO\n"
       "  undo LAYOUT         put back the file as it was before sqgui's last "
       "edit\n"
+      "  batch LAYOUT EDITS  several edits as one (one check, one undo step):\n"
+      "                      [[\"insert\", PATH, VALUE], [\"remove\", PATH], ...],\n"
+      "                      each as its command's words, in turn\n"
       "  --force             save an edit the build would stop for\n"
       "where the files are: --app, --names, --layouts, else square's answer");
   return status;
@@ -655,6 +660,92 @@ int move(const App &app, std::string_view name, std::string_view from,
       [&](std::string_view text) { return sqgui::move_value(text, *a, *b); });
 }
 
+/// One edit of a batch, as its command's words (["insert", PATH, VALUE]),
+/// to `text`: the text after it, or why not.
+[[nodiscard]] std::expected<std::string, std::string>
+apply_words(std::string_view text, const JsonValue::Array &words) {
+  std::vector<std::string> w;
+  for (const JsonValue &word : words) {
+    const std::string *s = word.string_if();
+    if (s == nullptr) {
+      return std::unexpected("an edit is a list of words (strings)");
+    }
+    w.push_back(*s);
+  }
+  const auto steps = [&](std::size_t i)
+      -> std::expected<std::vector<sqgui::Step>, std::string> {
+    auto parsed = sqgui::parse_path(w[i]);
+    if (!parsed) {
+      return std::unexpected(w[i] + " is not a path (rows[1][0])");
+    }
+    return *parsed;
+  };
+  const std::string_view verb = w.empty() ? std::string_view() : w[0];
+  const std::size_t want = verb == "unset" || verb == "remove" ? 2
+                           : verb == "set" || verb == "insert" || verb == "move"
+                               ? 3
+                               : 0;
+  if (want == 0) {
+    return std::unexpected(
+        "an edit is set, unset, insert, remove or move, as its words");
+  }
+  if (w.size() != want) {
+    return std::unexpected(std::format("{}: {} words", verb, want));
+  }
+  const auto a = steps(1);
+  if (!a) {
+    return std::unexpected(a.error());
+  }
+  if (verb == "set") {
+    return sqgui::set_value(text, *a, value_json(w[2]));
+  }
+  if (verb == "unset") {
+    return sqgui::unset_value(text, *a);
+  }
+  if (verb == "insert") {
+    return sqgui::insert_value(text, *a, value_json(w[2]));
+  }
+  if (verb == "remove") {
+    return sqgui::remove_value(text, *a);
+  }
+  const auto b = steps(2);
+  if (!b) {
+    return std::unexpected(b.error());
+  }
+  return sqgui::move_value(text, *a, *b);
+}
+
+int batch(const App &app, std::string_view name, std::string_view edits,
+          bool force, bool as_json) {
+  const auto parsed = sq::data::parse_json(edits);
+  const JsonValue::Array *list = parsed ? parsed.value.array_if() : nullptr;
+  if (list == nullptr || list->empty()) {
+    std::println(stderr, "sqgui: batch: a JSON list of edits, each its "
+                         "command's words: [[\"remove\", \"rows[1]\"]]");
+    return 2;
+  }
+  for (const JsonValue &one : *list) {
+    if (one.array_if() == nullptr) {
+      std::println(stderr, "sqgui: batch: each edit is a list of words");
+      return 2;
+    }
+  }
+  return edit_layout(
+      app, name, std::format("{} edits", list->size()), force, as_json,
+      [&](std::string_view text) -> std::expected<std::string, std::string> {
+        std::string now(text);
+        for (std::size_t i = 0; i < list->size(); ++i) {
+          auto next = apply_words(now, *(*list)[i].array_if());
+          if (!next) {
+            return std::unexpected(
+                std::format("edit {} of the batch: {}", i + 1, next.error()));
+          }
+          now = std::move(*next);
+        }
+        return now;
+      });
+}
+
 int undo(const App &app, std::string_view name, bool as_json) {
   const auto file = layout_file(app, name);
   if (!file) {
@@ -741,14 +832,16 @@ int main(int argc, char **argv) {
   const std::string_view command = words[0];
   const std::size_t want =
       command == "show" || command == "undo"                          ? 2
-      : command == "get" || command == "unset" || command == "remove" ? 3
-      : command == "set" || command == "insert" || command == "move"  ? 4
+      : command == "get" || command == "unset" || command == "remove" ||
+              command == "batch"
+          ? 3
+      : command == "set" || command == "insert" || command == "move" ? 4
                                                                       : 1;
   if (command != "list" && command != "show" && command != "get" &&
       command != "check" && command != "map" && command != "names" &&
       command != "view" && command != "set" && command != "unset" &&
       command != "undo" && command != "insert" && command != "remove" &&
-      command != "move") {
+      command != "move" && command != "batch") {
     std::println(stderr, "sqgui: no command {} (sqgui --help)", command);
     return 2;
   }
@@ -822,6 +915,9 @@ int main(int argc, char **argv) {
   }
   if (command == "undo") {
     return undo(app, words[1], as_json);
+  }
+  if (command == "batch") {
+    return batch(app, words[1], words[2], force, as_json);
   }
   return names(app, as_json);
 }

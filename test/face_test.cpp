@@ -4,6 +4,7 @@
 
 #include <stdio.h> // stderr
 #include <stdlib.h> // getenv
+#include <unistd.h> // getpid
 
 import sq.tui;
 import sqgui.app;
@@ -138,6 +139,31 @@ int main()
     draw( face, small );
     CHECK( shown( small ).find( "too small" ) != std::string::npos );
     CHECK( !face.key( character( 'q' ) ) );
+
+    // A choice (squared-core 1.10.0): its first item and an arrow; bound,
+    // its address. In a scratch app: test/gen stays one the old sqgen reads.
+    {
+        const std::filesystem::path place =
+            std::filesystem::temp_directory_path() / ( "face_test_" + std::to_string( ::getpid() ) );
+        std::filesystem::create_directories( place / "layouts" );
+        std::ofstream( place / "names.json" )
+            << R"({ "names": { "skin.look": { "type": "text", "verbs": ["state", "set"] } } })";
+        std::ofstream( place / "layouts" / "looks.json" )
+            << R"({ "rows": [ [ { "type": "choice", "items": ["Dark", "Light"] } ],
+                             [ { "type": "choice", "items": ["Dark", "Light"], "bind": "skin.look" } ] ] })";
+        sqgui::Files scratch;
+        scratch.names = ( place / "names.json" ).string();
+        scratch.layouts = ( place / "layouts" ).string();
+        const sqgui::App looks = sqgui::read_app( scratch );
+        CHECK( looks.problems.empty() );
+        sqgui::Face chooser( looks );
+        sq::tui::Test wide( 100, 30 );
+        draw( chooser, wide );
+        const std::string drawn = shown( wide );
+        CHECK( drawn.find( "[Dark v]" ) != std::string::npos );
+        CHECK( drawn.find( "[<skin.look> v]" ) != std::string::npos );
+        std::filesystem::remove_all( place );
+    }
 
     if( failures != 0 ) {
         std::println( stderr, "face_test: {} failed", failures );

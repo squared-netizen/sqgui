@@ -89,3 +89,11 @@ s move settings 'rows[1]' 'rows[0]' > /dev/null 2> "$work/err.txt" ||
 s get settings 'rows[0][0].bind' | grep -q nope.before || die "move: the row with its problem at the top"
 ! s set settings 'rows[2][0].bind' nope.again 2> /dev/null || die "set: a second problem of its kind saved"
 ok "a problem the file had moves with its widget; a new one is still refused"
+
+# An empty cell (squared's space): put in, read back, and refused a key it
+# does not take.
+cp "$work/original.json" "$file"
+s insert settings 'rows[0][1]' '{"type": "space", "grow_x": true}' > /dev/null || die "insert: a space"
+[ "$(s get settings 'rows[0][1].type')" = space ] || die "insert: the space read back"
+! s set settings 'rows[0][1].text' x 2> /dev/null || die "set: a space takes no text"
+ok "a space: an empty cell put in a row; a key it does not take refused"

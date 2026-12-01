@@ -97,3 +97,18 @@ s insert settings 'rows[0][1]' '{"type": "space", "grow_x": true}' > /dev/null |
 [ "$(s get settings 'rows[0][1].type')" = space ] || die "insert: the space read back"
 ! s set settings 'rows[0][1].text' x 2> /dev/null || die "set: a space takes no text"
 ok "a space: an empty cell put in a row; a key it does not take refused"
+
+# batch: several edits as one, checked once, one undo step.
+cp "$work/original.json" "$file"
+s batch settings '[["insert", "rows[1]", "[{\"type\": \"space\"}, {\"type\": \"space\"}]"], ["set", "rows[1][0]", "{\"type\": \"label\", \"text\": \"Both\"}"]]' > /dev/null ||
+    die "batch: two edits"
+[ "$(s get settings 'rows[1][0].text')" = Both ] && [ "$(s get settings 'rows[1][1].type')" = space ] ||
+    die "batch: each edit on what the one before made"
+s undo settings > /dev/null
+cmp -s "$work/original.json" "$file" || die "batch: one undo takes it all back: $(changed)"
+! s batch settings '[["insert", "rows[1]", "[]"], ["remove", "rows[99]"]]' 2> "$work/err.txt" &&
+    grep -q 'edit 2 of the batch' "$work/err.txt" || die "batch: a bad edit names itself"
+cmp -s "$work/original.json" "$file" || die "batch: refused, and nothing written: $(changed)"
+! s batch settings '[["insert", "rows[0][0]", "{\"type\": \"label\", \"bind\": \"nope.x\"}"]]' 2> /dev/null ||
+    die "batch: what the build would stop for is refused"
+ok "batch: edits in turn, one undo step; a bad edit named, nothing written"

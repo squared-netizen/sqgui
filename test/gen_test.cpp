@@ -217,6 +217,22 @@ void runs_again()
     const std::string written = text_of( icons / "gen" / "layouts.cpp" );
     CHECK( written.find( ".icon = " ) != std::string::npos );
     CHECK( written.find( "md-pencil" ) != std::string::npos );
+
+    // A pane's fit, close and title (squared-core 1.15.0; sqgen dropped fit):
+    // after place and modal, as far as the last one set. Not in test/gen
+    // either: sqgen wrote place and modal only.
+    const fs::path panes = home / "panes";
+    fs::create_directories( panes / "layouts" );
+    std::ofstream( panes / "layouts" / "frames.json" )
+        << R"({ "kind": "pane", "place": "right", "fit": true, "title": "Animation", "close": true, )"
+        << R"("rows": [ [ { "type": "label", "text": "Frame 1" } ] ] })";
+    std::ofstream( panes / "layouts" / "narrow.json" )
+        << R"({ "kind": "pane", "place": "left", "fit": true, "rows": [ [ { "type": "label", "text": "A" } ] ] })";
+    CHECK( run( "--layouts " + ( panes / "layouts" ).string() + " --out " + ( panes / "gen" ).string(), printed ) == 0 );
+    const std::string shapes = text_of( panes / "gen" / "layouts.cpp" );
+    CHECK( shapes.find( "Animation" ) != std::string::npos ); // the title, in the text
+    CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::right, false, true, true, " ) != std::string::npos );
+    CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::left, false, true }" ) != std::string::npos );
     fs::remove_all( home );
 }
 

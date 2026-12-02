@@ -230,9 +230,7 @@ void runs_again()
         << R"({ "kind": "pane", "place": "left", "fit": true, "rows": [ [ { "type": "label", "text": "A" } ] ] })";
     CHECK( run( "--layouts " + ( panes / "layouts" ).string() + " --out " + ( panes / "gen" ).string(), printed ) == 0 );
     const std::string shapes = text_of( panes / "gen" / "layouts.cpp" );
-    const std::size_t title = shapes.find( "Animation" );
-    CHECK( title != std::string::npos );
-    // The title's offset: its words' place in the layout's text, after the first '\0'.
+    CHECK( shapes.find( "Animation" ) != std::string::npos ); // the title, in the text
     CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::right, false, true, true, " ) != std::string::npos );
     CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::left, false, true }" ) != std::string::npos );
     fs::remove_all( home );

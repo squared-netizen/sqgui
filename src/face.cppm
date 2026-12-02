@@ -324,6 +324,8 @@ int Face::draw_node( sq::tui::View &view, const JsonValue &node, int x, int y, i
         } else {
             put( std::string( static_cast<std::size_t>( width ), '-' ), style );
         }
+    } else if( type == "help" ) {
+        put( "(?)", style ); // its card is the app's, on a tap
     } else if( type == "number_field" ) {
         // − its value +: its minimum (bound: its address), there being no model.
         std::string low = word( node.find( "min" ) );

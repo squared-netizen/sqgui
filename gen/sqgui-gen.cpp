@@ -362,9 +362,21 @@ void layout_definition( std::ostringstream &out, const Compiled &layout )
         out << ", {}";
     }
     if( layout.kind == LayoutKind::pane ) {
-        out << ", sq::gui::PaneShape{ sq::gui::PanePlace::";
-        out << sq::gui::pane_place_name( layout.pane.place ) << ", ";
-        out << ( layout.pane.modal ? "true" : "false" ) << " }";
+        // Designated, and only what is set: a shape as the file has it.
+        const sq::gui::PaneShape &pane = layout.pane;
+        out << ", sq::gui::PaneShape{ .place = sq::gui::PanePlace::";
+        out << sq::gui::pane_place_name( pane.place );
+        out << ", .modal = " << ( pane.modal ? "true" : "false" );
+        if( pane.fit ) {
+            out << ", .fit = true";
+        }
+        if( pane.close ) {
+            out << ", .close = true";
+        }
+        if( pane.title != 0 ) {
+            out << ", .title = " << pane.title;
+        }
+        out << " }";
     }
     out << " };\n";
 }

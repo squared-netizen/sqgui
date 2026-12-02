@@ -362,19 +362,21 @@ void layout_definition( std::ostringstream &out, const Compiled &layout )
         out << ", {}";
     }
     if( layout.kind == LayoutKind::pane ) {
-        // Designated, and only what is set: a shape as the file has it.
+        // Place and modal always (as sqgen wrote them, so the gate holds);
+        // fit, close and title only as far as the last one set.
         const sq::gui::PaneShape &pane = layout.pane;
-        out << ", sq::gui::PaneShape{ .place = sq::gui::PanePlace::";
-        out << sq::gui::pane_place_name( pane.place );
-        out << ", .modal = " << ( pane.modal ? "true" : "false" );
-        if( pane.fit ) {
-            out << ", .fit = true";
+        const auto word = []( bool on ) { return on ? "true" : "false"; };
+        out << ", sq::gui::PaneShape{ sq::gui::PanePlace::";
+        out << sq::gui::pane_place_name( pane.place ) << ", " << word( pane.modal );
+        const bool titled = pane.title != 0;
+        if( pane.fit || pane.close || titled ) {
+            out << ", " << word( pane.fit );
         }
-        if( pane.close ) {
-            out << ", .close = true";
+        if( pane.close || titled ) {
+            out << ", " << word( pane.close );
         }
-        if( pane.title != 0 ) {
-            out << ", .title = " << pane.title;
+        if( titled ) {
+            out << ", " << pane.title;
         }
         out << " }";
     }

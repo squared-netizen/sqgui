@@ -65,11 +65,8 @@ void layouts_found()
     }
     CHECK( layouts::find( "nothing" ) == nullptr && layouts::find( "" ) == nullptr );
     CHECK( layouts::discard.kind() == LayoutKind::pane );
-    // A pane's shape, from its file: place, modal, fit, close and title; a
-    // screen has the defaults.
-    const PaneShape discard = layouts::discard.pane();
-    CHECK( discard.place == PanePlace::bottom && discard.modal && discard.fit && discard.close );
-    CHECK( layouts::discard.text( discard.title ) == "Discard" );
+    // A pane's place and modal, from its file; a screen has the defaults.
+    CHECK( layouts::discard.pane() == PaneShape{ PanePlace::bottom, true } );
     CHECK( layouts::settings.pane() == PaneShape{} );
     // names.json's C++ screens, for the Stage to check at start.
     CHECK( layouts::screens().size() == 1 && layouts::screens()[0] == "workspace" );
@@ -220,6 +217,24 @@ void runs_again()
     const std::string written = text_of( icons / "gen" / "layouts.cpp" );
     CHECK( written.find( ".icon = " ) != std::string::npos );
     CHECK( written.find( "md-pencil" ) != std::string::npos );
+
+    // A pane's fit, close and title (squared-core 1.15.0; sqgen dropped fit):
+    // after place and modal, as far as the last one set. Not in test/gen
+    // either: sqgen wrote place and modal only.
+    const fs::path panes = home / "panes";
+    fs::create_directories( panes / "layouts" );
+    std::ofstream( panes / "layouts" / "frames.json" )
+        << R"({ "kind": "pane", "place": "right", "fit": true, "title": "Animation", "close": true, )"
+        << R"("rows": [ [ { "type": "label", "text": "Frame 1" } ] ] })";
+    std::ofstream( panes / "layouts" / "narrow.json" )
+        << R"({ "kind": "pane", "place": "left", "fit": true, "rows": [ [ { "type": "label", "text": "A" } ] ] })";
+    CHECK( run( "--layouts " + ( panes / "layouts" ).string() + " --out " + ( panes / "gen" ).string(), printed ) == 0 );
+    const std::string shapes = text_of( panes / "gen" / "layouts.cpp" );
+    const std::size_t title = shapes.find( "Animation" );
+    CHECK( title != std::string::npos );
+    // The title's offset: its words' place in the layout's text, after the first '\0'.
+    CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::right, false, true, true, " ) != std::string::npos );
+    CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::left, false, true }" ) != std::string::npos );
     fs::remove_all( home );
 }
 

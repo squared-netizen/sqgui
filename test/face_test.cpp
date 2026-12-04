@@ -169,6 +169,26 @@ int main()
         std::filesystem::remove_all( place );
     }
 
+    // The nodes of squared 1.23.0: a flow along its row, tabs' titles at the
+    // bottom (the first shown), a closed drawer only its tag, over a stack's first.
+    {
+        sqgui::Files later;
+        later.names = std::string( FIXTURE ) + "/../face/names.json";
+        later.layouts = std::string( FIXTURE ) + "/../face/layouts";
+        const sqgui::App tools = sqgui::read_app( later );
+        CHECK( tools.problems.empty() );
+        sqgui::Face shown_tools( tools );
+        draw( shown_tools, bench );
+        const std::string t = shown( bench );
+        if( std::getenv( "FACE_TEST_SHOW" ) != nullptr ) {
+            std::print( "{}", t );
+        }
+        CHECK( t.find( "[ Pen ]" ) != std::string::npos && t.find( "[ Fill ]" ) != std::string::npos );
+        CHECK( t.find( "│ the tree" ) != std::string::npos && t.find( "│ the model" ) == std::string::npos );
+        CHECK( t.find( "[Tree]  Model" ) != std::string::npos );
+        CHECK( t.find( "│ work" ) != std::string::npos && t.find( "stacked" ) == std::string::npos );
+    }
+
     if( failures != 0 ) {
         std::println( stderr, "face_test: {} failed", failures );
         return 1;

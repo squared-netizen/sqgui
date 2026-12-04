@@ -357,15 +357,72 @@ int Face::draw_node( sq::tui::View &view, const JsonValue &node, int x, int y, i
     } else if( type == "stack" ) {
         if( const JsonValue *nodes = node.find( "nodes" ); nodes != nullptr && nodes->array_if() != nullptr &&
                                                            !nodes->array_if()->empty() ) {
-            // Stacked: the first drawn, the rest named.
+            // Stacked: the first drawn, a drawer's tag over it, the rest named.
             const int h = draw_node( view, nodes->array_if()->front(), x, y, width );
-            if( nodes->array_if()->size() > 1 && y + h < view.height() ) {
+            std::size_t more = 0;
+            for( std::size_t i = 1; i < nodes->array_if()->size(); ++i ) {
+                const JsonValue &each = ( *nodes->array_if() )[i];
+                if( text_of( each.find( "type" ) ) == "drawer" ) {
+                    static_cast<void>( draw_node( view, each, x, y, width ) );
+                } else {
+                    ++more;
+                }
+            }
+            if( more > 0 && y + h < view.height() ) {
                 view.put( static_cast<std::uint16_t>( x ), static_cast<std::uint16_t>( y + h ),
-                          fit( std::format( "(+{} stacked)", nodes->array_if()->size() - 1 ), width ), faint() );
+                          fit( std::format( "(+{} stacked)", more ), width ), faint() );
                 return h + 1;
             }
             return h;
         }
+    } else if( type == "flow" ) {
+        // Its nodes along a row, each a share of it (a column: one under another).
+        const JsonValue *nodes = node.find( "nodes" );
+        const JsonValue::Array *list = nodes != nullptr ? nodes->array_if() : nullptr;
+        if( list == nullptr || list->empty() ) {
+            put( "(flow)", faint() );
+            return 1;
+        }
+        if( const JsonValue *v = node.find( "vertical" ); v != nullptr && v->boolean_if() != nullptr && *v->boolean_if() ) {
+            int h = 0;
+            for( const JsonValue &each : *list ) {
+                h += draw_node( view, each, x, y + h, width );
+            }
+            return std::max( 1, h );
+        }
+        const int share = std::max( 1, width / static_cast<int>( list->size() ) );
+        int h = 1, at = x;
+        for( const JsonValue &each : *list ) {
+            if( at >= x + width ) {
+                break;
+            }
+            h = std::max( h, draw_node( view, each, at, y, std::min( share - 1, x + width - at ) ) );
+            at += share;
+        }
+        return h;
+    } else if( type == "tabs" ) {
+        // The first page, then its titles along the bottom, quiet, the first one shown.
+        int h = 0;
+        if( const JsonValue *nodes = node.find( "nodes" ); nodes != nullptr && nodes->array_if() != nullptr &&
+                                                           !nodes->array_if()->empty() ) {
+            h = draw_node( view, nodes->array_if()->front(), x, y, width );
+        }
+        std::string titles;
+        if( const JsonValue *items = node.find( "items" ); items != nullptr && items->array_if() != nullptr ) {
+            for( const JsonValue &item : *items->array_if() ) {
+                titles += titles.empty() ? "[" + text_of( &item ) + "]" : "  " + text_of( &item );
+            }
+        }
+        if( y + h < view.height() ) {
+            view.put( static_cast<std::uint16_t>( x ), static_cast<std::uint16_t>( y + h ), fit( titles, width ),
+                      selected ? style : faint() );
+        }
+        return h + 1;
+    } else if( type == "drawer" ) {
+        // Closed, as it starts: only its small tag at its edge.
+        const bool right = text_of( node.find( "edge" ) ) == "right";
+        view.put( static_cast<std::uint16_t>( right ? x + width - 1 : x ), static_cast<std::uint16_t>( y ),
+                  right ? "<" : ">", selected ? style : faint() );
     } else if( type == "list" ) {
         // Three rows of its row, as the design's preview shows a list.
         int h = 0;

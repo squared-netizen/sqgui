@@ -1,0 +1,12 @@
+{
+  "kind": "screen",
+  "note": "A flow of tools, tabs at the bottom, a drawer behind its tag.",
+  "rows": [
+    [ { "type": "flow", "nodes": [ { "type": "button", "text": "Pen" }, { "type": "button", "text": "Fill" } ] } ],
+    [ { "type": "tabs", "items": ["Tree", "Model"], "style": "quiet",
+        "nodes": [ { "type": "label", "text": "the tree" }, { "type": "label", "text": "the model" } ] } ],
+    [ { "type": "stack", "nodes": [ { "type": "label", "text": "work" },
+                                    { "type": "drawer", "edge": "right", "node": { "type": "label", "text": "Props" } } ] } ],
+    [ { "type": "drawer", "node": { "type": "label", "text": "Screens" } } ]
+  ]
+}

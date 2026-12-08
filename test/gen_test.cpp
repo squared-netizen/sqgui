@@ -73,11 +73,6 @@ void layouts_found()
     CHECK( layouts::settings.kind() == LayoutKind::screen );
     CHECK( layouts::landing.text( layouts::landing.nodes()[0].text ) == "Hello \"world\"" );
     CHECK( layouts::discard.text( layouts::discard.nodes()[0].text ) == "Discard?" );
-    // A node's extras, compiled in: the Quit button's tooltip, the last node.
-    const std::size_t quit = layouts::landing.nodes().size() - 1;
-    CHECK( layouts::landing.extras().size() == 1 );
-    CHECK( layouts::landing.extra( quit, sq::gui::NodeKey::tooltip ) == "Ends the app" );
-    CHECK( sq::gui::check( layouts::landing ).ok() );
 }
 
 void settings_is_the_writers_table()
@@ -238,6 +233,20 @@ void runs_again()
     CHECK( shapes.find( "Animation" ) != std::string::npos ); // the title, in the text
     CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::right, false, true, true, " ) != std::string::npos );
     CHECK( shapes.find( "sq::gui::PaneShape{ sq::gui::PanePlace::left, false, true }" ) != std::string::npos );
+
+    // A node's extras (squared 1.35.0): a screen's tooltip, its table and the
+    // Layout given it after an empty pane shape. Not in the gate's fixture:
+    // the reference sqgen has no tooltips.
+    const fs::path tips = home / "tips";
+    fs::create_directories( tips / "layouts" );
+    std::ofstream( tips / "layouts" / "tips.json" )
+        << R"({ "rows": [ [ { "type": "button", "text": "Quit", "tooltip": "Ends the app" } ] ] })";
+    CHECK( run( "--layouts " + ( tips / "layouts" ).string() + " --out " + ( tips / "gen" ).string(), printed ) == 0 );
+    const std::string extras = text_of( tips / "gen" / "layouts.cpp" );
+    CHECK( extras.find( "Ends the app" ) != std::string::npos ); // the words, in the text
+    CHECK( extras.find( "constexpr sq::gui::NodeExtra tips_extras[] = {" ) != std::string::npos );
+    CHECK( extras.find( ", sq::gui::NodeKey::tooltip }," ) != std::string::npos );
+    CHECK( extras.find( ", {}, {}, tips_extras };" ) != std::string::npos );
     fs::remove_all( home );
 }
 

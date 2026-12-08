@@ -71,6 +71,10 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "  batch LAYOUT EDITS  several edits as one (one check, one undo step):\n"
       "                      [[\"insert\", PATH, VALUE], [\"remove\", PATH], ...],\n"
       "                      each as its command's words, in turn\n"
+      "  new LAYOUT KIND SHAPE   a new layout file: KIND screen or pane, SHAPE\n"
+      "                      empty, list, form or sheet (a pane's, at the "
+      "bottom);\n"
+      "                      undo takes it away\n"
       "  --force             save an edit the build would stop for\n"
       "where the files are: --app, --names, --layouts, else square's answer");
   return status;
@@ -494,7 +498,9 @@ int save_edit(const App &app, std::string_view name, const fs::path &file,
   const std::vector<Problem> has = problems_of(now, name);
   const std::vector<std::string> added = added_problems(had, has);
   if (!added.empty() && !force) {
-    if (!write_text(file, before)) {
+    std::error_code error;
+    // An empty `before`: there was no file (sqgui new).
+    if (before.empty() ? !fs::remove(file, error) : !write_text(file, before)) {
       std::println(stderr, "sqgui: {} could not be put back; it holds the edit",
                    file.string());
     }
@@ -746,6 +752,91 @@ int batch(const App &app, std::string_view name, std::string_view edits,
       });
 }
 
+/// A new layout's text: KIND (screen or pane) in SHAPE (empty, list, form,
+/// or sheet, a pane's at the bottom), its title its name; or why not.
+[[nodiscard]] std::expected<std::string, std::string>
+new_layout_text(std::string_view name, std::string_view kind,
+                std::string_view shape) {
+  const bool pane = kind == "pane";
+  if (!pane && kind != "screen") {
+    return std::unexpected(std::format("{}: a kind is screen or pane", kind));
+  }
+  if (shape == "sheet" && !pane) {
+    return std::unexpected("a sheet is a pane's shape (pane sheet)");
+  }
+  const std::string title = sqgui::json_string(name);
+  // A pane closes; a screen goes back.
+  const std::string leave =
+      pane ? R"({ "type": "button", "text": "Close", "tap": "close" })"
+           : R"({ "type": "button", "text": "Back", "tap": "back" })";
+  std::string head = "{\n";
+  if (pane) {
+    head += std::format(
+        "  \"kind\": \"pane\",\n  \"place\": \"{}\",\n  \"modal\": true,\n",
+        shape == "sheet" ? "bottom" : "center");
+  }
+  head += "  \"rows\": [\n";
+  head +=
+      std::format("    [ {{ \"type\": \"label\", \"text\": {} }} ],\n", title);
+  std::string body;
+  if (shape == "empty" || shape == "sheet") {
+    body = "";
+  } else if (shape == "list") {
+    for (const std::string_view item : {"One", "Two", "Three"}) {
+      body += std::format("    [ {{ \"type\": \"button\", \"text\": \"{}\", "
+                          "\"fill_x\": true }} ],\n",
+                          item);
+    }
+  } else if (shape == "form") {
+    body = "    [ { \"type\": \"label\", \"text\": \"Name\" },\n"
+           "      { \"type\": \"text_field\", \"fill_x\": true } ],\n";
+  } else {
+    return std::unexpected(
+        std::format("{}: a shape is empty, list, form or sheet", shape));
+  }
+  return head + body + "    [ " + leave + " ]\n  ]\n}\n";
+}
+
+/// A layout's name: what sqgui-gen makes a C++ name of (settings, game_over).
+[[nodiscard]] bool layout_name_ok(std::string_view name) {
+  if (name.empty() || name.size() > 64 || name[0] < 'a' || name[0] > 'z') {
+    return false;
+  }
+  return std::ranges::all_of(name, [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+  });
+}
+
+int make_layout(const App &app, std::string_view name, std::string_view kind,
+                std::string_view shape, bool force, bool as_json) {
+  if (app.files.layouts.empty()) {
+    std::println(stderr, "sqgui: no layouts folder (--app DIR, --layouts DIR)");
+    return 1;
+  }
+  if (!layout_name_ok(name)) {
+    std::println(stderr,
+                 "sqgui: {}: a layout's name is lowercase letters, digits and "
+                 "_, a letter first",
+                 name);
+    return 2;
+  }
+  const fs::path file =
+      fs::path(app.files.layouts) / (std::string(name) + ".json");
+  std::error_code error;
+  if (find_layout(app, name) != nullptr || fs::exists(file, error)) {
+    std::println(stderr, "sqgui: {}.json is there already", name);
+    return 1;
+  }
+  const auto text = new_layout_text(name, kind, shape);
+  if (!text) {
+    std::println(stderr, "sqgui: {}", text.error());
+    return 2;
+  }
+  // No file before: `before` empty, so its undo takes the file away.
+  return save_edit(app, name, file, std::string(), *text,
+                   std::format("made, a {} ({})", kind, shape), force, as_json);
+}
+
 int undo(const App &app, std::string_view name, bool as_json) {
   const auto file = layout_file(app, name);
   if (!file) {
@@ -775,11 +866,13 @@ int undo(const App &app, std::string_view name, bool as_json) {
                  name, folder.string());
     return 1;
   }
-  if (!write_text(*file, *before)) {
+  std::error_code error;
+  // An empty step before: sqgui new made the file, so undo takes it away.
+  if (before->empty() ? !fs::remove(*file, error)
+                      : !write_text(*file, *before)) {
     std::println(stderr, "sqgui: {} could not be written", file->string());
     return 1;
   }
-  std::error_code error;
   fs::remove(before_file, error);
   fs::remove(after_file, error);
   std::println("{}",
@@ -835,13 +928,15 @@ int main(int argc, char **argv) {
       : command == "get" || command == "unset" || command == "remove" ||
               command == "batch"
           ? 3
-      : command == "set" || command == "insert" || command == "move" ? 4
+      : command == "set" || command == "insert" || command == "move" ||
+              command == "new"
+          ? 4
                                                                       : 1;
   if (command != "list" && command != "show" && command != "get" &&
       command != "check" && command != "map" && command != "names" &&
       command != "view" && command != "set" && command != "unset" &&
       command != "undo" && command != "insert" && command != "remove" &&
-      command != "move" && command != "batch") {
+      command != "move" && command != "batch" && command != "new") {
     std::println(stderr, "sqgui: no command {} (sqgui --help)", command);
     return 2;
   }
@@ -918,6 +1013,9 @@ int main(int argc, char **argv) {
   }
   if (command == "batch") {
     return batch(app, words[1], words[2], force, as_json);
+  }
+  if (command == "new") {
+    return make_layout(app, words[1], words[2], words[3], force, as_json);
   }
   return names(app, as_json);
 }

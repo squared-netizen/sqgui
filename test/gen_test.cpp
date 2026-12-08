@@ -247,6 +247,19 @@ void runs_again()
     CHECK( extras.find( "constexpr sq::gui::NodeExtra tips_extras[] = {" ) != std::string::npos );
     CHECK( extras.find( ", sq::gui::NodeKey::tooltip }," ) != std::string::npos );
     CHECK( extras.find( ", {}, {}, tips_extras };" ) != std::string::npos );
+
+    // A node's cell per width class ("when", squared 1.36.0): the rules'
+    // table, and the Layout given it after the extras (none here: {}).
+    const fs::path classes = home / "classes";
+    fs::create_directories( classes / "layouts" );
+    std::ofstream( classes / "layouts" / "wide.json" )
+        << R"({ "rows": [ [ { "type": "label", "text": "Side", "when": { "compact": { "hidden": true } } } ] ] })";
+    CHECK( run( "--layouts " + ( classes / "layouts" ).string() + " --out " + ( classes / "gen" ).string(), printed ) == 0 );
+    const std::string rules = text_of( classes / "gen" / "layouts.cpp" );
+    CHECK( rules.find( "constexpr sq::gui::ClassRule wide_rules[] = {" ) != std::string::npos );
+    CHECK( rules.find( ".width = sq::gui::WidthClass::compact, .set = 64," ) != std::string::npos );
+    CHECK( rules.find( ".hidden = true }," ) != std::string::npos );
+    CHECK( rules.find( ", {}, {}, {}, wide_rules };" ) != std::string::npos );
     fs::remove_all( home );
 }
 

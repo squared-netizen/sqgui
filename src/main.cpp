@@ -75,6 +75,8 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "                      empty, list, form or sheet (a pane's, at the "
       "bottom);\n"
       "                      undo takes it away\n"
+      "  landing [LAYOUT]    the screen squared_main pushes first (its C++, in\n"
+      "                      src/); with LAYOUT, that screen pushed instead\n"
       "  --force             save an edit the build would stop for\n"
       "where the files are: --app, --names, --layouts, else square's answer");
   return status;
@@ -837,6 +839,120 @@ int make_layout(const App &app, std::string_view name, std::string_view kind,
                    std::format("made, a {} ({})", kind, shape), force, as_json);
 }
 
+/// Where squared_main pushes its first screen: the C++ file, the name's
+/// place in it, and the name (`app.stage.push(layouts::landing)`).
+struct Landing {
+  fs::path file;
+  std::string text;
+  std::size_t at = 0; // the name's first byte
+  std::string name;
+  std::size_t line = 1;
+};
+
+/// The landing screen, from the app's C++ (the folder beside layouts/,
+/// src/): the first `push(layouts::NAME)` in squared_main's body.
+[[nodiscard]] std::expected<Landing, std::string> find_landing(const App &app) {
+  if (app.files.layouts.empty()) {
+    return std::unexpected("no layouts folder (--app DIR, --layouts DIR)");
+  }
+  const fs::path src = fs::path(app.files.layouts).parent_path() / "src";
+  std::vector<fs::path> sources;
+  std::error_code error;
+  for (const fs::directory_entry &entry :
+       fs::recursive_directory_iterator(src, error)) {
+    if (entry.path().extension() == ".cpp") {
+      sources.push_back(entry.path());
+    }
+  }
+  std::ranges::sort(sources);
+  static const std::regex definition(R"(squared_main\s*\([^)]*\)\s*\{)");
+  static const std::regex push(R"(\.\s*push\s*\(\s*layouts\s*::\s*(\w+))");
+  for (const fs::path &file : sources) {
+    auto text = read_text(file);
+    if (!text) {
+      continue;
+    }
+    std::smatch head;
+    if (!std::regex_search(*text, head, definition)) {
+      continue;
+    }
+    // The body: to the brace that closes it.
+    const std::size_t open =
+        static_cast<std::size_t>(head.position(0) + head.length(0));
+    std::size_t close = open;
+    for (int depth = 1; close < text->size() && depth > 0; ++close) {
+      depth += (*text)[close] == '{' ? 1 : (*text)[close] == '}' ? -1 : 0;
+    }
+    const std::string body = text->substr(open, close - open);
+    std::smatch found;
+    if (!std::regex_search(body, found, push)) {
+      return std::unexpected(std::format(
+          "{}: squared_main pushes no layout (a C++ screen, or none)",
+          file.string()));
+    }
+    Landing landing;
+    landing.at = open + static_cast<std::size_t>(found.position(1));
+    landing.name = found.str(1);
+    landing.line =
+        1 + static_cast<std::size_t>(std::ranges::count(
+                text->begin(),
+                text->begin() + static_cast<std::ptrdiff_t>(landing.at), '\n'));
+    landing.file = file;
+    landing.text = std::move(*text);
+    return landing;
+  }
+  return std::unexpected(std::format("no squared_main under {}", src.string()));
+}
+
+int landing(const App &app, std::optional<std::string_view> to, bool as_json) {
+  auto found = find_landing(app);
+  if (!found) {
+    std::println(stderr, "sqgui: {}", found.error());
+    return 1;
+  }
+  const std::string was = found->name;
+  if (to && *to != was) {
+    const sqgui::Read *layout = find_layout(app, *to);
+    if (layout == nullptr) {
+      std::println(stderr, "sqgui: no layout {} (sqgui list)", *to);
+      return 1;
+    }
+    if (layout->layout.kind == sq::gui::LayoutKind::pane) {
+      std::println(stderr, "sqgui: {} is a pane: the landing is a screen", *to);
+      return 1;
+    }
+    std::string text = found->text;
+    text.replace(found->at, was.size(), *to);
+    if (!write_text(found->file, text)) {
+      std::println(stderr, "sqgui: {} could not be written",
+                   found->file.string());
+      return 1;
+    }
+    found->name = std::string(*to);
+  }
+  const bool changed = found->name != was;
+  if (as_json) {
+    std::println(
+        "{}",
+        json_text(
+            JsonValue(JsonValue::Object{
+                {"landing", JsonValue(found->name)},
+                {"was", JsonValue(was)},
+                {"changed", JsonValue(changed)},
+                {"file", JsonValue(found->file.string())},
+                {"line", JsonValue(static_cast<std::int64_t>(found->line))},
+                {"did", JsonValue(changed ? std::format("landing: {} (was {})",
+                                                        found->name, was)
+                                          : std::format("landing: {}", was))}}),
+            true));
+  } else {
+    std::println("{}{}  ({}:{})", found->name,
+                 changed ? std::format(" (was {})", was) : std::string(),
+                 found->file.string(), found->line);
+  }
+  return 0;
+}
+
 int undo(const App &app, std::string_view name, bool as_json) {
   const auto file = layout_file(app, name);
   if (!file) {
@@ -936,11 +1052,12 @@ int main(int argc, char **argv) {
       command != "check" && command != "map" && command != "names" &&
       command != "view" && command != "set" && command != "unset" &&
       command != "undo" && command != "insert" && command != "remove" &&
-      command != "move" && command != "batch" && command != "new") {
+      command != "move" && command != "batch" && command != "new" &&
+      command != "landing") {
     std::println(stderr, "sqgui: no command {} (sqgui --help)", command);
     return 2;
   }
-  if (words.size() != want) {
+  if (words.size() != want && !(command == "landing" && words.size() <= 2)) {
     return usage();
   }
 
@@ -1013,6 +1130,11 @@ int main(int argc, char **argv) {
   }
   if (command == "batch") {
     return batch(app, words[1], words[2], force, as_json);
+  }
+  if (command == "landing") {
+    return landing(app,
+                   words.size() > 1 ? std::optional(words[1]) : std::nullopt,
+                   as_json);
   }
   if (command == "new") {
     return make_layout(app, words[1], words[2], words[3], force, as_json);

@@ -72,11 +72,15 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "                      [[\"insert\", PATH, VALUE], [\"remove\", PATH], ...],\n"
       "                      each as its command's words, in turn\n"
       "  new LAYOUT KIND SHAPE   a new layout file: KIND screen or pane, SHAPE\n"
-      "                      empty, list, form or sheet (a pane's, at the "
-      "bottom);\n"
+      "                      empty, list, form; or sheet (at the bottom) or\n"
+      "                      confirm (a question, No and Yes), a pane's;\n"
       "                      undo takes it away\n"
       "  landing [LAYOUT]    the screen squared_main pushes first (its C++, in\n"
       "                      src/); with LAYOUT, that screen pushed instead\n"
+      "  add BUILTIN         one of squared's screens added by name (settings):\n"
+      "                      app.stage.add<T>() in squared_main, its import,\n"
+      "                      names.json's screens (so a tap can push it) and\n"
+      "                      build.lua's app.libraries\n"
       "  --force             save an edit the build would stop for\n"
       "where the files are: --app, --names, --layouts, else square's answer");
   return status;
@@ -763,8 +767,21 @@ new_layout_text(std::string_view name, std::string_view kind,
   if (!pane && kind != "screen") {
     return std::unexpected(std::format("{}: a kind is screen or pane", kind));
   }
-  if (shape == "sheet" && !pane) {
-    return std::unexpected("a sheet is a pane's shape (pane sheet)");
+  if ((shape == "sheet" || shape == "confirm") && !pane) {
+    return std::unexpected(
+        std::format("a {} is a pane's shape (pane {})", shape, shape));
+  }
+  if (shape == "confirm") {
+    // A question, and No and Yes: both close it; Yes is the app's to wire.
+    return std::format(
+        "{{\n  \"kind\": \"pane\",\n  \"place\": \"center\",\n"
+        "  \"modal\": true,\n  \"rows\": [\n"
+        "    [ {{ \"type\": \"label\", \"text\": \"Are you sure?\", "
+        "\"span\": 2 }} ],\n"
+        "    [ {{ \"type\": \"button\", \"text\": \"No\", \"tap\": \"close\" "
+        "}},\n"
+        "      {{ \"type\": \"button\", \"text\": \"Yes\", \"tap\": \"close\" "
+        "}} ]\n  ]\n}}\n");
   }
   const std::string title = sqgui::json_string(name);
   // A pane closes; a screen goes back.
@@ -794,7 +811,8 @@ new_layout_text(std::string_view name, std::string_view kind,
            "      { \"type\": \"text_field\", \"fill_x\": true } ],\n";
   } else {
     return std::unexpected(
-        std::format("{}: a shape is empty, list, form or sheet", shape));
+        std::format("{}: a shape is empty, list, form, sheet or confirm",
+                    shape));
   }
   return head + body + "    [ " + leave + " ]\n  ]\n}\n";
 }
@@ -902,6 +920,137 @@ struct Landing {
     return landing;
   }
   return std::unexpected(std::format("no squared_main under {}", src.string()));
+}
+
+/// squared's built-in screens an app adds by name: its type, and the module
+/// that has it.
+struct BuiltIn {
+  std::string_view name;
+  std::string_view type;
+  std::string_view module;
+  std::string_view library; ///< in build.lua's app.libraries
+};
+constexpr std::array built_ins{
+    BuiltIn{"settings", "sq::SettingsScreen", "sq.settings", "settings"},
+};
+
+int add_built_in(const App &app, std::string_view name, bool as_json) {
+  const auto built = std::ranges::find(built_ins, name, &BuiltIn::name);
+  if (built == built_ins.end()) {
+    std::string known;
+    for (const BuiltIn &b : built_ins) {
+      known += (known.empty() ? "" : ", ") + std::string(b.name);
+    }
+    std::println(stderr, "sqgui: no built-in {} (there is {})", name, known);
+    return 2;
+  }
+  if (find_layout(app, name) != nullptr) {
+    std::println(stderr,
+                 "sqgui: a layout is named {}: `push {}` would mean both", name,
+                 name);
+    return 1;
+  }
+  auto found = find_landing(app);
+  if (!found) {
+    std::println(stderr, "sqgui: {}", found.error());
+    return 1;
+  }
+  std::string text = found->text;
+  const std::string adds = std::format("add<{}>", built->type);
+  if (text.find(adds) != std::string::npos) {
+    std::println(stderr, "sqgui: {} is added already ({})", name,
+                 found->file.string());
+    return 1;
+  }
+  // Above squared_main's first push, as it is written: `app.stage.add<T>();`
+  // with the push's receiver and indent.
+  const std::size_t line = text.rfind('\n', found->at) + 1;
+  const std::size_t push = text.rfind(".push", found->at);
+  const std::size_t indent_end = text.find_first_not_of(" \t", line);
+  const std::string indent = text.substr(line, indent_end - line);
+  const std::string receiver = text.substr(indent_end, push - indent_end);
+  text.insert(line, std::format("{}{}.{}();\n", indent, receiver, adds));
+  // Its module, after the file's last import, unless it is there.
+  const std::string import_line = std::format("import {};", built->module);
+  if (text.find(import_line) == std::string::npos) {
+    static const std::regex imports(R"((^|\n)import [\w.:]+;[^\n]*)");
+    std::size_t after = std::string::npos;
+    for (std::sregex_iterator i(text.begin(), text.end(), imports), end;
+         i != end; ++i) {
+      after = static_cast<std::size_t>(i->position(0) + i->length(0));
+    }
+    if (after == std::string::npos) {
+      std::println(stderr, "sqgui: {} imports nothing: add {} by hand",
+                   found->file.string(), import_line);
+      return 1;
+    }
+    text.insert(after, "\n" + import_line);
+  }
+  // names.json's screens: what a tap may push.
+  const fs::path names =
+      app.files.names.empty()
+          ? fs::path(app.files.layouts).parent_path() / "names.json"
+          : fs::path(app.files.names);
+  std::string names_text = read_text(names).value_or("{\n}\n");
+  const auto parsed = sq::data::parse_json(names_text);
+  if (!parsed) {
+    std::println(stderr, "sqgui: {} does not read", names.string());
+    return 1;
+  }
+  const JsonValue *screens = parsed.value.find("screens");
+  const JsonValue::Array *list =
+      screens != nullptr ? screens->array_if() : nullptr;
+  const std::string quoted = sqgui::json_string(name);
+  std::expected<std::string, std::string> edited =
+      list == nullptr
+          ? sqgui::set_value(names_text, *sqgui::parse_path("screens"),
+                             "[" + quoted + "]")
+          : sqgui::insert_value(
+                names_text,
+                *sqgui::parse_path(std::format("screens[{}]", list->size())),
+                quoted);
+  if (!edited) {
+    std::println(stderr, "sqgui: {}: {}", names.string(), edited.error());
+    return 1;
+  }
+  // build.lua's app.libraries: the module linked (it is outside squared.all).
+  const fs::path build =
+      fs::path(app.files.layouts).parent_path().parent_path() / "build.lua";
+  std::string build_text = read_text(build).value_or("");
+  const std::string library = sqgui::json_string(built->library);
+  static const std::regex libraries(R"(libraries\s*=\s*\{([^}]*)\})");
+  static const std::regex app_table(R"(app\s*=\s*\{[^\n]*\n)");
+  std::smatch m;
+  if (std::regex_search(build_text, m, libraries)) {
+    if (m.str(1).find(library) == std::string::npos) {
+      const bool empty =
+          m.str(1).find_first_not_of(" \t\n") == std::string::npos;
+      build_text.insert(static_cast<std::size_t>(m.position(1)),
+                        empty ? library : library + ", ");
+    }
+  } else if (std::regex_search(build_text, m, app_table)) {
+    build_text.insert(static_cast<std::size_t>(m.position(0) + m.length(0)),
+                      std::format("  libraries = {{{}}},\n", library));
+  } else {
+    std::println(
+        stderr, "sqgui: no app = {{...}} in {}: add libraries = {{{}}} by hand",
+        build.string(), library);
+    return 1;
+  }
+  if (!write_text(found->file, text) || !write_text(names, *edited) ||
+      !write_text(build, build_text)) {
+    std::println(stderr, "sqgui: {}, {} or {} could not be written",
+                 found->file.string(), names.string(), build.string());
+    return 1;
+  }
+  const std::string did = std::format("{} added ({}, names.json)", name,
+                                      found->file.filename().string());
+  std::println("{}", as_json ? json_text(JsonValue(JsonValue::Object{
+                                             {"changed", JsonValue(true)},
+                                             {"did", JsonValue(did)}}),
+                                         true)
+                             : did);
+  return 0;
 }
 
 int landing(const App &app, std::optional<std::string_view> to, bool as_json) {
@@ -1040,7 +1189,7 @@ int main(int argc, char **argv) {
   }
   const std::string_view command = words[0];
   const std::size_t want =
-      command == "show" || command == "undo"                          ? 2
+      command == "show" || command == "undo" || command == "add"      ? 2
       : command == "get" || command == "unset" || command == "remove" ||
               command == "batch"
           ? 3
@@ -1053,7 +1202,7 @@ int main(int argc, char **argv) {
       command != "view" && command != "set" && command != "unset" &&
       command != "undo" && command != "insert" && command != "remove" &&
       command != "move" && command != "batch" && command != "new" &&
-      command != "landing") {
+      command != "landing" && command != "add") {
     std::println(stderr, "sqgui: no command {} (sqgui --help)", command);
     return 2;
   }
@@ -1130,6 +1279,9 @@ int main(int argc, char **argv) {
   }
   if (command == "batch") {
     return batch(app, words[1], words[2], force, as_json);
+  }
+  if (command == "add") {
+    return add_built_in(app, words[1], as_json);
   }
   if (command == "landing") {
     return landing(app,

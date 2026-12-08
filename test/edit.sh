@@ -112,3 +112,22 @@ cmp -s "$work/original.json" "$file" || die "batch: refused, and nothing written
 ! s batch settings '[["insert", "rows[0][0]", "{\"type\": \"label\", \"bind\": \"nope.x\"}"]]' 2> /dev/null ||
     die "batch: what the build would stop for is refused"
 ok "batch: edits in turn, one undo step; a bad edit named, nothing written"
+
+# new: a layout file from a shape, checked; undo takes it away.
+layouts=$work/app/layouts
+for made in "about screen empty" "menu screen list" "profile screen form" "tips pane empty" "share pane sheet"; do
+    set -- $made
+    s new "$1" "$2" "$3" > /dev/null || die "new: $made"
+    [ -f "$layouts/$1.json" ] || die "new: $1.json made"
+done
+s check > /dev/null || die "new: every shape checks"
+[ "$(s get share place)" = bottom ] && [ "$(s get tips kind)" = pane ] || die "new: a pane's keys"
+[ "$(s get menu 'rows[3][0].text')" = Three ] || die "new: the list's buttons"
+! s new about screen empty 2> /dev/null || die "new: a layout that is there"
+! s new Bad screen empty 2> /dev/null || die "new: a name that is no C++ name"
+! s new odd screen sheet 2> /dev/null || die "new: a sheet is a pane's"
+! s new odd window empty 2> /dev/null || die "new: no such kind"
+[ ! -e "$layouts/odd.json" ] || die "new: refused, no file"
+s undo about > /dev/null
+[ ! -e "$layouts/about.json" ] || die "new: undo takes the file away"
+ok "new: each shape made and checked; refusals leave no file; undo removes it"

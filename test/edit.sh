@@ -165,6 +165,14 @@ s new sure pane confirm > /dev/null || die "new: confirm"
 [ "$(s get sure 'rows[1][1].text')" = Yes ] || die "new: confirm's Yes"
 ! s new sure2 screen confirm 2> /dev/null || die "new: a confirm is a pane's"
 s check > /dev/null || die "add: everything checks"
+# build.lua's app on one line, as a template writes it: the field inside its braces.
+cp "$work/app/src/main.cpp" "$work/app/names.json" "$work/"
+printf '// the app\nimport squared;\n\nvoid squared_main(sq::App& app)\n{\n    app.stage.push( layouts::landing );\n}\n' > "$work/app/src/main.cpp"
+printf 'app = {name = "test", package = "a.b"} -- {x}\ninclude("t.lua")\n' > "$work/build.lua"
+s add settings > /dev/null || die "add settings: one line"
+[ "$(head -n 1 "$work/build.lua")" = 'app = {name = "test", package = "a.b", libraries = {"settings"}} -- {x}' ] ||
+    die "add: one line's libraries: $(cat "$work/build.lua")"
+mv "$work/main.cpp" "$work/app/src/main.cpp"; mv "$work/names.json" "$work/app/names.json"
 mv "$work/settings.json" "$layouts/settings.json"
 ok "add: a built-in in squared_main, its import, names.json; confirm, a pane's shape"
 

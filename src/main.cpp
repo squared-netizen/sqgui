@@ -1011,6 +1011,37 @@ constexpr std::array built_ins{
     BuiltIn{"settings", "sq::SettingsScreen", "sq.settings", "settings"},
 };
 
+/// build.lua's `app = {...}`: where its fields start (after the `{`) and
+/// where its `}` is. Strings and `--` comments are skipped, so a brace in
+/// either is not counted.
+std::optional<std::pair<std::size_t, std::size_t>>
+app_table(std::string_view text) {
+  static const std::regex start(R"((^|\n)[ \t]*app[ \t]*=[ \t]*\{)");
+  std::match_results<std::string_view::const_iterator> m;
+  if (!std::regex_search(text.begin(), text.end(), m, start)) {
+    return std::nullopt;
+  }
+  const auto open = static_cast<std::size_t>(m.position(0) + m.length(0));
+  int depth = 1;
+  for (std::size_t i = open; i < text.size(); ++i) {
+    const char c = text[i];
+    if (c == '"' || c == '\'') {
+      for (++i; i < text.size() && text[i] != c; ++i) {
+        if (text[i] == '\\') {
+          ++i;
+        }
+      }
+    } else if (text.substr(i, 2) == "--") {
+      i = std::min(text.find('\n', i), text.size());
+    } else if (c == '{') {
+      ++depth;
+    } else if (c == '}' && --depth == 0) {
+      return std::pair{open, i};
+    }
+  }
+  return std::nullopt;
+}
+
 int add_built_in(const App &app, std::string_view name, bool as_json) {
   const auto built = std::ranges::find(built_ins, name, &BuiltIn::name);
   if (built == built_ins.end()) {
@@ -1096,7 +1127,6 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
   std::string build_text = read_text(build).value_or("");
   const std::string library = sqgui::json_string(built->library);
   static const std::regex libraries(R"(libraries\s*=\s*\{([^}]*)\})");
-  static const std::regex app_table(R"(app\s*=\s*\{[^\n]*\n)");
   std::smatch m;
   if (std::regex_search(build_text, m, libraries)) {
     if (m.str(1).find(library) == std::string::npos) {
@@ -1105,9 +1135,22 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
       build_text.insert(static_cast<std::size_t>(m.position(1)),
                         empty ? library : library + ", ");
     }
-  } else if (std::regex_search(build_text, m, app_table)) {
-    build_text.insert(static_cast<std::size_t>(m.position(0) + m.length(0)),
-                      std::format("  libraries = {{{}}},\n", library));
+  } else if (const auto table = app_table(build_text)) {
+    const auto [open, close] = *table;
+    const std::string_view inside =
+        std::string_view(build_text).substr(open, close - open);
+    const std::string field = std::format("libraries = {{{}}}", library);
+    if (inside.contains('\n')) {
+      // Over lines: a line of its own, first.
+      build_text.insert(build_text.find('\n', open) + 1,
+                        std::format("  {},\n", field));
+    } else if (const std::size_t last = inside.find_last_not_of(" \t,");
+               last == std::string_view::npos) {
+      build_text.insert(close, field); // app = {}
+    } else {
+      // On one line: last, before its }.
+      build_text.insert(open + last + 1, ", " + field);
+    }
   } else {
     std::println(
         stderr, "sqgui: no app = {{...}} in {}: add libraries = {{{}}} by hand",

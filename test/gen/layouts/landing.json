@@ -8,6 +8,7 @@
     [ { "type": "button", "text": "Play", "tap": "do game.start" },
       { "type": "button", "text": "Open", "tap": "do file.open \"notes.txt\"" } ],
     [ { "type": "button", "text": "Work", "tap": "replace workspace" },
-      { "type": "button", "text": "Quit", "tap": "quit", "style": "danger" } ]
+      { "type": "button", "text": "Quit", "tap": "quit", "style": "danger",
+        "tooltip": "Ends the app" } ]
   ]
 }

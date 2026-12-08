@@ -33,6 +33,7 @@ struct Compiled
         std::vector<LayoutNode> nodes;
         std::string text;
         std::vector<float> numbers;
+        std::vector<sq::gui::NodeExtra> extras; ///< a node's tooltip, beside the nodes (squared 1.35.0)
 };
 
 void add_problem( FileProblems &problems, std::string where, std::string what )
@@ -305,11 +306,12 @@ struct Read
     std::vector<LayoutNode> nodes( 65535 - 2 );
     std::vector<char> text( 65535 );
     std::vector<float> numbers( 65535 );
+    std::vector<sq::gui::NodeExtra> extras( 65535 );
     std::vector<Compiled> out;
     for( const Read &each : read ) {
         Compiled layout = each.layout;
         const std::string file = layout.name + ".json";
-        sq::gui::LayoutWriter writer( nodes, text, numbers, layout.name, layout.kind );
+        sq::gui::LayoutWriter writer( nodes, text, numbers, extras, layout.name, layout.kind );
         if( !sq::gui::read_layout( file, each.root, schema, targets, writer, problems ) ) {
             continue;
         }
@@ -324,6 +326,7 @@ struct Read
         layout.text.assign( written.text() );
         layout.numbers.assign( written.numbers().begin(), written.numbers().end() );
         layout.pane = written.pane();
+        layout.extras.assign( written.extras().begin(), written.extras().end() );
         out.push_back( std::move( layout ) );
     }
     return out;

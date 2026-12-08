@@ -295,6 +295,16 @@ using sq::messaging::Verb;
     return "screen";
 }
 
+/// A node extra's key, as its enumerator is spelled.
+[[nodiscard]] std::string_view node_key_word( sq::gui::NodeKey key ) noexcept
+{
+    switch( key ) {
+        case sq::gui::NodeKey::tooltip:
+            return "tooltip";
+    }
+    return "tooltip";
+}
+
 [[nodiscard]] std::string layouts_header( const std::vector<Compiled> &layouts,
                                           const std::string &source )
 {
@@ -341,6 +351,15 @@ void layout_tables( std::ostringstream &out, const Compiled &layout )
         }
         out << " };\n";
     }
+    if( !layout.extras.empty() ) {
+        // A node's keys beside the nodes (a tooltip): node, text, key.
+        out << "constexpr sq::gui::NodeExtra " << id << "_extras[] = {\n";
+        for( const sq::gui::NodeExtra &e : layout.extras ) {
+            out << "    { " << e.node << ", " << e.text << ", sq::gui::NodeKey::"
+                << node_key_word( e.key ) << " },\n";
+        }
+        out << "};\n";
+    }
     out << "\n";
 }
 
@@ -356,10 +375,14 @@ void layout_definition( std::ostringstream &out, const Compiled &layout )
         out << ", " << id << "_nodes";
     }
     out << ", std::string_view( " << id << "_text, sizeof( " << id << "_text ) - 1 )";
+    const bool extras = !layout.extras.empty();
     if( !layout.numbers.empty() ) {
         out << ", " << id << "_numbers";
-    } else if( layout.kind == LayoutKind::pane ) {
+    } else if( layout.kind == LayoutKind::pane || extras ) {
         out << ", {}";
+    }
+    if( layout.kind != LayoutKind::pane && extras ) {
+        out << ", {}"; // a screen's pane shape, ignored: the extras come after it
     }
     if( layout.kind == LayoutKind::pane ) {
         // Place and modal always (as sqgen wrote them, so the gate holds);
@@ -379,6 +402,9 @@ void layout_definition( std::ostringstream &out, const Compiled &layout )
             out << ", " << pane.title;
         }
         out << " }";
+    }
+    if( extras ) {
+        out << ", " << id << "_extras";
     }
     out << " };\n";
 }

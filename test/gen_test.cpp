@@ -73,6 +73,11 @@ void layouts_found()
     CHECK( layouts::settings.kind() == LayoutKind::screen );
     CHECK( layouts::landing.text( layouts::landing.nodes()[0].text ) == "Hello \"world\"" );
     CHECK( layouts::discard.text( layouts::discard.nodes()[0].text ) == "Discard?" );
+    // A node's extras, compiled in: the Quit button's tooltip, the last node.
+    const std::size_t quit = layouts::landing.nodes().size() - 1;
+    CHECK( layouts::landing.extras().size() == 1 );
+    CHECK( layouts::landing.extra( quit, sq::gui::NodeKey::tooltip ) == "Ends the app" );
+    CHECK( sq::gui::check( layouts::landing ).ok() );
 }
 
 void settings_is_the_writers_table()

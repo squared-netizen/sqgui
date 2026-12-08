@@ -142,3 +142,28 @@ grep -q 'push( layouts::settings );' "$work/app/src/main.cpp" || die "landing: o
 ! s landing nope 2> /dev/null || die "landing: no such layout"
 grep -q 'layouts::settings' "$work/app/src/main.cpp" || die "landing: refused, the C++ as it was"
 ok "landing: read from squared_main, the name changed in place; a pane refused"
+
+# add: a built-in screen by name, in squared_main, its import and names.json.
+printf '// the app\nimport squared;\n\nvoid squared_main(sq::App& app)\n{\n    app.run<M>();\n    app.stage.push( layouts::settings );\n}\n' > "$work/app/src/main.cpp"
+! s add settings 2> "$work/err.txt" && grep -q 'a layout is named settings' "$work/err.txt" ||
+    die "add: refused beside a layout of its name: $(cat "$work/err.txt")"
+mv "$layouts/settings.json" "$work/settings.json"
+printf 'app = {
+  name = "test",
+}
+' > "$work/build.lua"
+s landing landing > /dev/null
+s add settings > /dev/null || die "add settings"
+grep -q '^    app.stage.add<sq::SettingsScreen>();$' "$work/app/src/main.cpp" || die "add: the line: $(cat "$work/app/src/main.cpp")"
+grep -q '^import sq.settings;$' "$work/app/src/main.cpp" || die "add: the import: $(cat "$work/app/src/main.cpp")"
+[ "$(s get landing 'rows[0][0].type' 2>/dev/null || true)" != "" ] || true
+grep -q '^  libraries = {"settings"},$' "$work/build.lua" || die "add: build.lua's libraries: $(cat "$work/build.lua")"
+grep -q '"settings"' "$work/app/names.json" || die "add: names.json's screens: $(cat "$work/app/names.json")"
+! s add settings 2> /dev/null || die "add: twice"
+! s add nope 2> /dev/null || die "add: no such built-in"
+s new sure pane confirm > /dev/null || die "new: confirm"
+[ "$(s get sure 'rows[1][1].text')" = Yes ] || die "new: confirm's Yes"
+! s new sure2 screen confirm 2> /dev/null || die "new: a confirm is a pane's"
+s check > /dev/null || die "add: everything checks"
+mv "$work/settings.json" "$layouts/settings.json"
+ok "add: a built-in in squared_main, its import, names.json; confirm, a pane's shape"

@@ -81,6 +81,8 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "                      app.stage.add<T>() in squared_main, its import,\n"
       "                      names.json's screens (so a tap can push it) and\n"
       "                      build.lua's app.libraries\n"
+      "  rename OLD NEW      a layout renamed: its file, every tap going to it,\n"
+      "                      and squared_main's push when it is the landing\n"
       "  --force             save an edit the build would stop for\n"
       "where the files are: --app, --names, --layouts, else square's answer");
   return status;
@@ -1053,6 +1055,82 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
   return 0;
 }
 
+int rename_layout(const App &app, std::string_view from, std::string_view to,
+                  bool as_json) {
+  if (find_layout(app, from) == nullptr || app.files.layouts.empty()) {
+    std::println(stderr, "sqgui: no layout {} (sqgui list)", from);
+    return 1;
+  }
+  if (!layout_name_ok(to)) {
+    std::println(stderr,
+                 "sqgui: {}: a layout's name is lowercase letters, digits and "
+                 "_, a letter first",
+                 to);
+    return 2;
+  }
+  const fs::path dir(app.files.layouts);
+  std::error_code error;
+  if (find_layout(app, to) != nullptr ||
+      fs::exists(dir / (std::string(to) + ".json"), error) ||
+      std::ranges::contains(app.schema.screens, to)) {
+    std::println(stderr, "sqgui: {} is a layout or a C++ screen already", to);
+    return 1;
+  }
+  // Every tap that goes to it, in every layout: `push`, `replace` or
+  // `open` and its name, the name changed in place.
+  const std::regex tap(std::format(
+      R"(("tap"\s*:\s*"(?:push|replace|open) +){}")", std::string(from)));
+  const std::string to_tap = std::format("$1{}\"", to);
+  std::vector<std::pair<fs::path, std::string>> writes;
+  std::size_t taps = 0;
+  for (const fs::directory_entry &entry : fs::directory_iterator(dir, error)) {
+    if (entry.path().extension() != ".json") {
+      continue;
+    }
+    const auto text = read_text(entry.path());
+    if (!text) {
+      continue;
+    }
+    const auto found = static_cast<std::size_t>(
+        std::distance(std::sregex_iterator(text->begin(), text->end(), tap),
+                      std::sregex_iterator()));
+    if (found > 0) {
+      taps += found;
+      writes.emplace_back(entry.path(), std::regex_replace(*text, tap, to_tap));
+    }
+  }
+  // squared_main's first push, when it is this one.
+  bool was_landing = false;
+  if (auto found = find_landing(app); found && found->name == from) {
+    std::string text = found->text;
+    text.replace(found->at, from.size(), to);
+    writes.emplace_back(found->file, std::move(text));
+    was_landing = true;
+  }
+  for (const auto &[path, text] : writes) {
+    if (!write_text(path, text)) {
+      std::println(stderr, "sqgui: {} could not be written", path.string());
+      return 1;
+    }
+  }
+  fs::rename(dir / (std::string(from) + ".json"),
+             dir / (std::string(to) + ".json"), error);
+  if (error) {
+    std::println(stderr, "sqgui: {}.json could not be renamed: {}", from,
+                 error.message());
+    return 1;
+  }
+  const std::string did = std::format(
+      "{} renamed {} ({} tap{}{}; undo: sqgui rename {} {})", from, to, taps,
+      taps == 1 ? "" : "s", was_landing ? ", the landing" : "", to, from);
+  std::println("{}", as_json ? json_text(JsonValue(JsonValue::Object{
+                                             {"changed", JsonValue(true)},
+                                             {"did", JsonValue(did)}}),
+                                         true)
+                             : did);
+  return 0;
+}
+
 int landing(const App &app, std::optional<std::string_view> to, bool as_json) {
   auto found = find_landing(app);
   if (!found) {
@@ -1191,7 +1269,7 @@ int main(int argc, char **argv) {
   const std::size_t want =
       command == "show" || command == "undo" || command == "add"      ? 2
       : command == "get" || command == "unset" || command == "remove" ||
-              command == "batch"
+              command == "batch" || command == "rename"
           ? 3
       : command == "set" || command == "insert" || command == "move" ||
               command == "new"
@@ -1202,7 +1280,7 @@ int main(int argc, char **argv) {
       command != "view" && command != "set" && command != "unset" &&
       command != "undo" && command != "insert" && command != "remove" &&
       command != "move" && command != "batch" && command != "new" &&
-      command != "landing" && command != "add") {
+      command != "landing" && command != "add" && command != "rename") {
     std::println(stderr, "sqgui: no command {} (sqgui --help)", command);
     return 2;
   }
@@ -1279,6 +1357,9 @@ int main(int argc, char **argv) {
   }
   if (command == "batch") {
     return batch(app, words[1], words[2], force, as_json);
+  }
+  if (command == "rename") {
+    return rename_layout(app, words[1], words[2], as_json);
   }
   if (command == "add") {
     return add_built_in(app, words[1], as_json);

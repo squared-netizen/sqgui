@@ -360,53 +360,81 @@ void layout_tables( std::ostringstream &out, const Compiled &layout )
         }
         out << "};\n";
     }
+    if (!layout.rules.empty()) {
+      // A node's cell per width class ("when"), as designated initializers.
+      constexpr std::array<std::string_view, 3> widths = {"compact", "medium",
+                                                          "expanded"};
+      const auto word = [](bool on) { return on ? "true" : "false"; };
+      out << "constexpr sq::gui::ClassRule " << id << "_rules[] = {\n";
+      for (const sq::gui::ClassRule &r : layout.rules) {
+        out << "    { .node = " << r.node << ", .width = sq::gui::WidthClass::"
+            << widths[static_cast<std::size_t>(r.width)]
+            << ", .set = " << unsigned{r.set}
+            << ", .pad = " << float_literal(r.pad)
+            << ", .align_x = " << alignment(r.align_x)
+            << ", .align_y = " << alignment(r.align_y)
+            << ", .grow_x = " << word(r.grow_x)
+            << ", .grow_y = " << word(r.grow_y)
+            << ", .fill_x = " << word(r.fill_x)
+            << ", .fill_y = " << word(r.fill_y)
+            << ", .hidden = " << word(r.hidden) << " },\n";
+      }
+      out << "};\n";
+    }
     out << "\n";
 }
 
 /// One layout's definition, from its tables.
-void layout_definition( std::ostringstream &out, const Compiled &layout )
-{
-    const std::string &id = layout.identifier;
-    out << "constinit const sq::gui::Layout " << id << "{ " << literal( layout.name );
-    out << ", sq::gui::LayoutKind::" << kind_word( layout.kind );
-    if( layout.nodes.empty() ) {
-        out << ", {}";
-    } else {
-        out << ", " << id << "_nodes";
+void layout_definition(std::ostringstream &out, const Compiled &layout) {
+  const std::string &id = layout.identifier;
+  out << "constinit const sq::gui::Layout " << id << "{ "
+      << literal(layout.name);
+  out << ", sq::gui::LayoutKind::" << kind_word(layout.kind);
+  if (layout.nodes.empty()) {
+    out << ", {}";
+  } else {
+    out << ", " << id << "_nodes";
+  }
+  out << ", std::string_view( " << id << "_text, sizeof( " << id
+      << "_text ) - 1 )";
+  const bool extras = !layout.extras.empty();
+  const bool rules = !layout.rules.empty();
+  if (!layout.numbers.empty()) {
+    out << ", " << id << "_numbers";
+  } else if (layout.kind == LayoutKind::pane || extras || rules) {
+    out << ", {}";
+  }
+  if (layout.kind != LayoutKind::pane && (extras || rules)) {
+    out << ", {}"; // a screen's pane shape, ignored: the extras come after it
+  }
+  if (layout.kind == LayoutKind::pane) {
+    // Place and modal always (as sqgen wrote them, so the gate holds);
+    // fit, close and title only as far as the last one set.
+    const sq::gui::PaneShape &pane = layout.pane;
+    const auto word = [](bool on) { return on ? "true" : "false"; };
+    out << ", sq::gui::PaneShape{ sq::gui::PanePlace::";
+    out << sq::gui::pane_place_name(pane.place) << ", " << word(pane.modal);
+    const bool titled = pane.title != 0;
+    if (pane.fit || pane.close || titled) {
+      out << ", " << word(pane.fit);
     }
-    out << ", std::string_view( " << id << "_text, sizeof( " << id << "_text ) - 1 )";
-    const bool extras = !layout.extras.empty();
-    if( !layout.numbers.empty() ) {
-        out << ", " << id << "_numbers";
-    } else if( layout.kind == LayoutKind::pane || extras ) {
-        out << ", {}";
+    if (pane.close || titled) {
+      out << ", " << word(pane.close);
     }
-    if( layout.kind != LayoutKind::pane && extras ) {
-        out << ", {}"; // a screen's pane shape, ignored: the extras come after it
+    if (titled) {
+      out << ", " << pane.title;
     }
-    if( layout.kind == LayoutKind::pane ) {
-        // Place and modal always (as sqgen wrote them, so the gate holds);
-        // fit, close and title only as far as the last one set.
-        const sq::gui::PaneShape &pane = layout.pane;
-        const auto word = []( bool on ) { return on ? "true" : "false"; };
-        out << ", sq::gui::PaneShape{ sq::gui::PanePlace::";
-        out << sq::gui::pane_place_name( pane.place ) << ", " << word( pane.modal );
-        const bool titled = pane.title != 0;
-        if( pane.fit || pane.close || titled ) {
-            out << ", " << word( pane.fit );
-        }
-        if( pane.close || titled ) {
-            out << ", " << word( pane.close );
-        }
-        if( titled ) {
-            out << ", " << pane.title;
-        }
-        out << " }";
-    }
-    if( extras ) {
-        out << ", " << id << "_extras";
-    }
-    out << " };\n";
+    out << " }";
+  }
+  if (extras) {
+    out << ", " << id << "_extras";
+  } else if (rules) {
+    out << ", {}";
+  }
+  if (rules) {
+    out << ", " << id << "_rules";
+  }
+  out << " };\n";
 }
 
 [[nodiscard]] std::string layouts_source( const std::vector<Compiled> &layouts,

@@ -115,7 +115,7 @@ int main()
     CHECK( face.layout_index() == 1 );
     CHECK( face.key( named( sq::tui::KeyName::enter ) ) ); // into its outline
     CHECK( face.key( named( sq::tui::KeyName::end ) ) );   // the last node
-    // landing's nodes: label, two labels, Settings, Play, Open, Work, Quit.
+    // landing's nodes: label, two labels, Settings, Play, Open, a space, Work, Quit.
     CHECK( face.key( named( sq::tui::KeyName::home ) ) );
     for( int i = 0; i < 3; ++i ) {
         CHECK( face.key( named( sq::tui::KeyName::down ) ) );
@@ -126,8 +126,8 @@ int main()
     CHECK( face.layout_index() == 1 );
 
     // replace workspace: a C++ screen, said so. Back on landing the outline
-    // starts again at its first node; Work is the seventh.
-    for( int i = 0; i < 6; ++i ) {
+    // starts again at its first node; Work is the eighth.
+    for( int i = 0; i < 7; ++i ) {
         CHECK( face.key( named( sq::tui::KeyName::down ) ) );
     }
     CHECK( face.key( named( sq::tui::KeyName::enter ) ) );

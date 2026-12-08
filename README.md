@@ -14,7 +14,8 @@ nothing:
 sqgui list                    # every layout: its kind, its nodes, whether it checks
 sqgui show settings           # its nodes as an outline, each with its path
 sqgui get settings 'rows[1][0].bind'
-sqgui check                   # every problem the build would stop for (exit 1)
+sqgui check                   # every problem the build would stop for, and squared's
+                              # accessibility audit at three sizes (exit 1)
 sqgui map                     # which layout pushes, replaces, opens or closes which
 sqgui names                   # names.json's addresses, and the layouts using each
 sqgui view                    # the terminal face: browse the layouts, drawn in cells

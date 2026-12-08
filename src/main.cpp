@@ -6,7 +6,10 @@
 //   sqgui list                       every layout: its kind, its nodes, whether it checks
 //   sqgui show LAYOUT                its nodes as an outline, each with its path
 //   sqgui get LAYOUT PATH            one value: sqgui get settings rows[1][0].bind
-//   sqgui check                      every problem the build would stop for (exit 1)
+//   sqgui check                      every problem the build would stop for, and
+//                                    what squared's audit finds at a phone's,
+//                                    a phone on its side's and a tablet's size
+//                                    (exit 1)
 //   sqgui map                        which layout pushes, replaces, opens or closes which
 //   sqgui names                      names.json's addresses, and the layouts using each
 //   sqgui view                       the terminal face: the layouts in character cells
@@ -30,6 +33,7 @@
 #include <stdio.h> // popen, stderr, stdout: macros import std does not bring
 
 import sq.data;
+import sq.graphics;
 import sq.gui;
 import sq.messaging;
 import sqgui.reading;
@@ -52,7 +56,8 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "checks\n"
       "  show LAYOUT         its nodes as an outline, each with its path\n"
       "  get LAYOUT PATH     one value (sqgui get settings rows[1][0].bind)\n"
-      "  check               every problem the build would stop for\n"
+      "  check               every problem the build would stop for, and the\n"
+      "                      accessibility audit's at three sizes\n"
       "  map                 which layout pushes, replaces, opens or closes "
       "which\n"
       "  names               names.json's addresses, and the layouts using "
@@ -191,7 +196,71 @@ int get(const App &app, std::string_view name, std::string_view path,
   return 0;
 }
 
-int check(const App &app, bool as_json) {
+namespace {
+
+/// Text measured as a monospace font of squared's size would be: enough for
+/// laying out, where what the audit asks is sizes against the touch's 48.
+class Measure final : public sq::gui::Painter {
+public:
+  [[nodiscard]] sq::gui::Size measure_text(std::string_view text) override {
+    return {static_cast<float>(text.size()) * 9.0F, 18.0F};
+  }
+  void fill_rectangle(const sq::gui::Rectangle &, sq::graphics::Color) override {}
+  void stroke_rectangle(const sq::gui::Rectangle &, sq::graphics::Color,
+                        float) override {}
+  void draw_region(const sq::graphics::TextureRegion &, const sq::gui::Rectangle &,
+                   sq::graphics::Color) override {}
+  void draw_text(std::string_view, float, float, sq::graphics::Color) override {}
+  void push_clip(const sq::gui::Rectangle &) override {}
+  void pop_clip() override {}
+};
+
+/// A size the audit lays a layout out at: its name, the screen in squared's
+/// units (720 the shorter side), and its classes, from a device's dp.
+struct Size {
+  std::string_view name;
+  sq::gui::Size screen;
+  sq::gui::LayoutClass classes;
+};
+
+/// A phone held upright (411 by 731 dp), on its side, and a tablet (1280 by 800).
+const std::array<Size, 3> sizes{{
+    {"phone", {720.0F, 1280.0F}, sq::gui::layout_class_for(411.0F, 731.0F)},
+    {"phone on its side", {1280.0F, 720.0F}, sq::gui::layout_class_for(731.0F, 411.0F)},
+    {"tablet", {1152.0F, 720.0F}, sq::gui::layout_class_for(1280.0F, 800.0F)},
+}};
+
+/// squared's audit (sq::gui::audit_layout) of every layout that checked, at
+/// each size, in squared's own skin: what is under a touch's size, and an
+/// exit out of a thumb's reach. A finding at several sizes is said once a size.
+[[nodiscard]] sq::gui::FileProblems audit_problems(const App &app) {
+  sq::gui::FileProblems out;
+  Measure painter;
+  const sq::gui::Skin skin;
+  for (const sqgui::Compiled &one : app.compiled) {
+    const sq::gui::Layout layout(one.name, one.kind, one.nodes, one.text, one.numbers,
+                                 one.pane, one.extras, one.rules);
+    for (const Size &size : sizes) {
+      for (const sq::gui::AuditFinding &found :
+           sq::gui::audit_layout(layout, skin, painter, size.screen, size.classes)) {
+        sq::gui::FileProblem problem;
+        problem.where = one.name + ".json (" + std::string(size.name) + ")";
+        problem.what = found.what;
+        out.push_back(std::move(problem));
+      }
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+int check(const App &read, bool as_json) {
+  // The build's problems, then the audit's.
+  App app = read;
+  for (sq::gui::FileProblem &p : audit_problems(read)) {
+    app.problems.push_back(std::move(p));
+  }
   if (as_json) {
     JsonValue::Array problems;
     for (const sq::gui::FileProblem &p : app.problems) {
@@ -761,7 +830,8 @@ int batch(const App &app, std::string_view name, std::string_view edits,
 }
 
 /// A new layout's text: KIND (screen or pane) in SHAPE (empty, list, form,
-/// or sheet, a pane's at the bottom), its title its name; or why not.
+/// or sheet, a pane's at the bottom), its title its name, a screen's Back at
+/// its foot; or why not.
 [[nodiscard]] std::expected<std::string, std::string>
 new_layout_text(std::string_view name, std::string_view kind,
                 std::string_view shape) {
@@ -815,6 +885,11 @@ new_layout_text(std::string_view name, std::string_view kind,
     return std::unexpected(
         std::format("{}: a shape is empty, list, form, sheet or confirm",
                     shape));
+  }
+  // A screen's Back at its foot, in a thumb's reach (squared's audit): a
+  // growing space between it and the rest. A pane is as tall as it holds.
+  if (!pane) {
+    body += "    [ { \"type\": \"space\", \"grow\": true } ],\n";
   }
   return head + body + "    [ " + leave + " ]\n  ]\n}\n";
 }

@@ -131,3 +131,14 @@ s check > /dev/null || die "new: every shape checks"
 s undo about > /dev/null
 [ ! -e "$layouts/about.json" ] || die "new: undo takes the file away"
 ok "new: each shape made and checked; refusals leave no file; undo removes it"
+
+# landing: what squared_main pushes first, read and changed in its C++.
+mkdir -p "$work/app/src"
+printf 'void squared_main(sq::App& app)\n{\n    app.run<M>();\n    app.stage.push( layouts::landing );\n}\n' > "$work/app/src/main.cpp"
+[ "$(s --json landing | grep -c '"landing": "landing"')" = 1 ] || die "landing: read from squared_main"
+s landing settings > /dev/null || die "landing: set"
+grep -q 'push( layouts::settings );' "$work/app/src/main.cpp" || die "landing: only the name changed: $(cat "$work/app/src/main.cpp")"
+! s landing discard 2> /dev/null || die "landing: a pane refused"
+! s landing nope 2> /dev/null || die "landing: no such layout"
+grep -q 'layouts::settings' "$work/app/src/main.cpp" || die "landing: refused, the C++ as it was"
+ok "landing: read from squared_main, the name changed in place; a pane refused"

@@ -197,3 +197,15 @@ grep -q 'push(layouts::start)' "$work/app/src/main.cpp" || die "rename: the land
 ! s rename start Bad 2> /dev/null || die "rename: not a C++ name"
 s rename start landing > /dev/null && s rename toss discard > /dev/null || die "rename: back"
 ok "rename: the file, its taps, the landing's push; onto a layout refused"
+
+# The workspace's shape: sq/layouts and sq/names.json beside sq_app, found
+# from --app as the older shape's app/layouts are.
+shaped=$work/shaped
+mkdir -p "$shaped/sq_app" "$shaped/sq"
+cp -r "$layouts" "$shaped/sq/layouts"
+[ -f "$work/app/names.json" ] && cp "$work/app/names.json" "$shaped/sq/names.json"
+"$sqgui" --app "$shaped/sq_app" list > "$work/shaped.txt" || die "shape: list"
+grep -q landing "$work/shaped.txt" || die "shape: sq/layouts read: $(cat "$work/shaped.txt")"
+"$sqgui" --app "$shaped/sq_app" set landing 'rows[0][0].text' Shaped > /dev/null || die "shape: set"
+grep -q Shaped "$shaped/sq/layouts/landing.json" || die "shape: written in sq/layouts"
+ok "shape: sq/layouts and sq/names.json beside sq_app"

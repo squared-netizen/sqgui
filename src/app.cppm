@@ -72,14 +72,21 @@ struct Files
     }
     Files files;
     std::error_code error;
-    if( !app.empty() && fs::is_regular_file( root / app / "names.json", error ) ) {
-        files.names = ( root / app / "names.json" ).string();
-    }
+    // sq/layouts and sq/names.json beside it; a workspace of the older
+    // shape keeps them in its app (sq_app/layouts, sq_app/names.json).
     if( layouts.empty() ) {
-        layouts = app + "/layouts";
+        layouts = fs::is_directory( root / "sq" / "layouts", error ) ? std::string( "sq/layouts" )
+                                                                     : app + "/layouts";
     }
     if( fs::is_directory( root / layouts, error ) ) {
         files.layouts = ( root / layouts ).string();
+    }
+    for( const fs::path &names : { ( root / layouts ).parent_path() / "names.json",
+                                   root / app / "names.json" } ) {
+        if( fs::is_regular_file( names, error ) ) {
+            files.names = names.string();
+            break;
+        }
     }
     return files;
 }

@@ -1475,12 +1475,19 @@ int main(int argc, char **argv) {
   if (app_dir || names_file || layouts_dir) {
     std::error_code error;
     if (app_dir) {
+      // The app's workspace: sq/layouts and sq/names.json beside the app
+      // (sq_app); in the older shape, in the app itself.
       const fs::path dir(*app_dir);
-      if (fs::is_regular_file(dir / "names.json", error)) {
-        files.names = (dir / "names.json").string();
+      const fs::path sq = dir.parent_path() / "sq";
+      const fs::path at = fs::is_directory(sq / "layouts", error) ||
+                                  fs::is_regular_file(sq / "names.json", error)
+                              ? sq
+                              : dir;
+      if (fs::is_regular_file(at / "names.json", error)) {
+        files.names = (at / "names.json").string();
       }
-      if (fs::is_directory(dir / "layouts", error)) {
-        files.layouts = (dir / "layouts").string();
+      if (fs::is_directory(at / "layouts", error)) {
+        files.layouts = (at / "layouts").string();
       }
     }
     if (names_file) {

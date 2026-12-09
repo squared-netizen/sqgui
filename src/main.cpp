@@ -83,9 +83,11 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "  landing [LAYOUT]    the screen squared_main pushes first (its C++, in\n"
       "                      src/); with LAYOUT, that screen pushed instead\n"
       "  add BUILTIN         one of squared's screens added by name (settings):\n"
-      "                      app.stage.add<T>() in squared_main, its import,\n"
-      "                      names.json's screens (so a tap can push it) and\n"
-      "                      build.lua's app.libraries\n"
+      "                      its line in squared_main (settings:\n"
+      "                      sq::start_settings, app.package's preferences),\n"
+      "                      its import, names.json's screens (so a tap can\n"
+      "                      push it), build.lua's app.libraries, and for\n"
+      "                      settings sq_app/assets/settings.json, its sections\n"
       "  rename OLD NEW      a layout renamed: its file, every tap going to it,\n"
       "                      and squared_main's push when it is the landing\n"
       "  --force             save an edit the build would stop for\n"
@@ -1006,10 +1008,29 @@ struct BuiltIn {
   std::string_view type;
   std::string_view module;
   std::string_view library; ///< in build.lua's app.libraries
+  /// squared_main's line, {stage} the push's receiver and {id} the app's
+  /// package (build.lua's app.package, else its name); "" adds the screen.
+  std::string_view starts = {};
+  /// A file the app's assets start with, when it has none: its name and text.
+  std::string_view asset = {};
+  std::string_view asset_text = {};
 };
 constexpr std::array built_ins{
-    BuiltIn{"settings", "sq::SettingsScreen", "sq.settings", "settings"},
+    // The preferences opened, the sections of settings.json (the GUI
+    // editor's) added, the screen added: squared's start_settings.
+    BuiltIn{"settings", "sq::SettingsScreen", "sq.settings", "settings",
+            "sq::start_settings({stage}, \"{id}\");", "settings.json",
+            "{\"sections\": []}\n"},
 };
+
+/// build.lua's app.<field> as written ("name = \"x\""), or "".
+std::string app_field(std::string_view build_text, std::string_view field) {
+  const std::regex is(std::format(R"re((^|[{{,\s]){}\s*=\s*"([^"]*)")re", field));
+  std::match_results<std::string_view::const_iterator> m;
+  return std::regex_search(build_text.begin(), build_text.end(), m, is)
+             ? m.str(2)
+             : std::string();
+}
 
 /// build.lua's `app = {...}`: where its fields start (after the `{`) and
 /// where its `}` is. Strings and `--` comments are skipped, so a brace in
@@ -1065,7 +1086,12 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
   }
   std::string text = found->text;
   const std::string adds = std::format("add<{}>", built->type);
-  if (text.find(adds) != std::string::npos) {
+  const std::string starts_call =
+      built->starts.empty()
+          ? std::string()
+          : std::string(built->starts.substr(0, built->starts.find('{')));
+  if (text.find(adds) != std::string::npos ||
+      (!starts_call.empty() && text.find(starts_call) != std::string::npos)) {
     std::println(stderr, "sqgui: {} is added already ({})", name,
                  found->file.string());
     return 1;
@@ -1077,7 +1103,28 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
   const std::size_t indent_end = text.find_first_not_of(" \t", line);
   const std::string indent = text.substr(line, indent_end - line);
   const std::string receiver = text.substr(indent_end, push - indent_end);
-  text.insert(line, std::format("{}{}.{}();\n", indent, receiver, adds));
+  const fs::path build =
+      fs::path(app.files.layouts).parent_path().parent_path() / "build.lua";
+  std::string build_text = read_text(build).value_or("");
+  if (built->starts.empty()) {
+    text.insert(line, std::format("{}{}.{}();\n", indent, receiver, adds));
+  } else {
+    std::string id = app_field(build_text, "package");
+    if (id.empty()) {
+      id = app_field(build_text, "name");
+    }
+    if (id.empty()) {
+      std::println(stderr, "sqgui: {} names no app.package: the preferences need one",
+                   build.string());
+      return 1;
+    }
+    std::string call(built->starts);
+    for (const auto &[from, to] : {std::pair<std::string_view, std::string_view>{"{stage}", receiver},
+                                   std::pair<std::string_view, std::string_view>{"{id}", id}}) {
+      call.replace(call.find(from), from.size(), to);
+    }
+    text.insert(line, indent + call + "\n");
+  }
   // Its module, after the file's last import, unless it is there.
   const std::string import_line = std::format("import {};", built->module);
   if (text.find(import_line) == std::string::npos) {
@@ -1122,9 +1169,6 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
     return 1;
   }
   // build.lua's app.libraries: the module linked (it is outside squared.all).
-  const fs::path build =
-      fs::path(app.files.layouts).parent_path().parent_path() / "build.lua";
-  std::string build_text = read_text(build).value_or("");
   const std::string library = sqgui::json_string(built->library);
   static const std::regex libraries(R"(libraries\s*=\s*\{([^}]*)\})");
   std::smatch m;
@@ -1163,8 +1207,29 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
                  found->file.string(), names.string(), build.string());
     return 1;
   }
-  const std::string did = std::format("{} added ({}, names.json)", name,
-                                      found->file.filename().string());
+  // The file its assets start with, unless they have it: in sq_app/assets
+  // (sq_android/assets in a workspace of the older shape that has those).
+  std::string wrote;
+  if (!built->asset.empty()) {
+    const fs::path root = build.parent_path();
+    fs::path assets = root / "sq_app" / "assets";
+    std::error_code error;
+    if (!fs::is_directory(assets, error) &&
+        fs::is_directory(root / "sq_android" / "assets", error)) {
+      assets = root / "sq_android" / "assets";
+    }
+    const fs::path file = assets / built->asset;
+    if (!fs::exists(file, error)) {
+      fs::create_directories(assets, error);
+      if (!write_text(file, std::string(built->asset_text))) {
+        std::println(stderr, "sqgui: {} could not be written", file.string());
+        return 1;
+      }
+      wrote = ", " + fs::relative(file, root, error).string();
+    }
+  }
+  const std::string did = std::format("{} added ({}, names.json{})", name,
+                                      found->file.filename().string(), wrote);
   std::println("{}", as_json ? json_text(JsonValue(JsonValue::Object{
                                              {"changed", JsonValue(true)},
                                              {"did", JsonValue(did)}}),

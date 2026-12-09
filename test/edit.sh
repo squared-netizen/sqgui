@@ -154,7 +154,9 @@ printf 'app = {
 ' > "$work/build.lua"
 s landing landing > /dev/null
 s add settings > /dev/null || die "add settings"
-grep -q '^    app.stage.add<sq::SettingsScreen>();$' "$work/app/src/main.cpp" || die "add: the line: $(cat "$work/app/src/main.cpp")"
+grep -q '^    sq::start_settings(app.stage, "test");$' "$work/app/src/main.cpp" || die "add: the line: $(cat "$work/app/src/main.cpp")"
+[ "$(cat "$work/sq_app/assets/settings.json")" = '{"sections": []}' ] || die "add: settings.json"
+printf '{"sections": [{"title": "Mine", "entries": []}]}\n' > "$work/sq_app/assets/settings.json"
 grep -q '^import sq.settings;$' "$work/app/src/main.cpp" || die "add: the import: $(cat "$work/app/src/main.cpp")"
 [ "$(s get landing 'rows[0][0].type' 2>/dev/null || true)" != "" ] || true
 grep -q '^  libraries = {"settings"},$' "$work/build.lua" || die "add: build.lua's libraries: $(cat "$work/build.lua")"
@@ -172,6 +174,9 @@ printf 'app = {name = "test", package = "a.b"} -- {x}\ninclude("t.lua")\n' > "$w
 s add settings > /dev/null || die "add settings: one line"
 [ "$(head -n 1 "$work/build.lua")" = 'app = {name = "test", package = "a.b", libraries = {"settings"}} -- {x}' ] ||
     die "add: one line's libraries: $(cat "$work/build.lua")"
+grep -q 'sq::start_settings(app.stage, "a.b");' "$work/app/src/main.cpp" || die "add: the package's id: $(cat "$work/app/src/main.cpp")"
+grep -q '"Mine"' "$work/sq_app/assets/settings.json" || die "add: an app's settings.json kept"
+rm -r "$work/sq_app"
 mv "$work/main.cpp" "$work/app/src/main.cpp"; mv "$work/names.json" "$work/app/names.json"
 mv "$work/settings.json" "$layouts/settings.json"
 ok "add: a built-in in squared_main, its import, names.json; confirm, a pane's shape"

@@ -510,7 +510,7 @@ void keep_undo(const fs::path &file, std::string_view before,
 /// VALUE as JSON: as typed when it is JSON (11, true, "11", {...}), else a
 /// string.
 [[nodiscard]] std::string value_json(std::string_view typed) {
-  if (sq::data::parse_json(typed)) {
+  if (sq::data::parse_json(typed).has_value()) {
     return std::string(typed);
   }
   return sqgui::json_string(typed);
@@ -803,7 +803,7 @@ apply_words(std::string_view text, const JsonValue::Array &words) {
 int batch(const App &app, std::string_view name, std::string_view edits,
           bool force, bool as_json) {
   const auto parsed = sq::data::parse_json(edits);
-  const JsonValue::Array *list = parsed ? parsed.value.array_if() : nullptr;
+  const JsonValue::Array *list = parsed.has_value() ? parsed->array_if() : nullptr;
   if (list == nullptr || list->empty()) {
     std::println(stderr, "sqgui: batch: a JSON list of edits, each its "
                          "command's words: [[\"remove\", \"rows[1]\"]]");
@@ -1148,11 +1148,11 @@ int add_built_in(const App &app, std::string_view name, bool as_json) {
           : fs::path(app.files.names);
   std::string names_text = read_text(names).value_or("{\n}\n");
   const auto parsed = sq::data::parse_json(names_text);
-  if (!parsed) {
+  if (!parsed.has_value()) {
     std::println(stderr, "sqgui: {} does not read", names.string());
     return 1;
   }
-  const JsonValue *screens = parsed.value.find("screens");
+  const JsonValue *screens = parsed->find("screens");
   const JsonValue::Array *list =
       screens != nullptr ? screens->array_if() : nullptr;
   const std::string quoted = sqgui::json_string(name);

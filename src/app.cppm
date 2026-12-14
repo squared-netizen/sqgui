@@ -25,7 +25,7 @@ using sq::data::JsonValue;
 [[nodiscard]] std::string json_text( const JsonValue &value, bool pretty )
 {
     const auto written = sq::data::write_json( value, { .pretty = pretty } );
-    return written ? written.text : std::string( "null" );
+    return written.has_value() ? *written : std::string( "null" );
 }
 
 [[nodiscard]] std::string text_of( const JsonValue *value )
@@ -60,11 +60,11 @@ struct Files
                                 "say where the files are with --app DIR" );
     }
     const auto parsed = sq::data::parse_json( out );
-    if( !parsed ) {
+    if( !parsed.has_value() ) {
         return std::unexpected( "square's answer is not JSON" );
     }
-    const fs::path root = text_of( parsed.value.find( "workspace" ) );
-    const JsonValue *roles = parsed.value.find( "roles" );
+    const fs::path root = text_of( parsed->find( "workspace" ) );
+    const JsonValue *roles = parsed->find( "roles" );
     const std::string app = text_of( roles != nullptr ? roles->find( "app" ) : nullptr );
     std::string layouts = text_of( roles != nullptr ? roles->find( "layouts" ) : nullptr );
     if( app.empty() && layouts.empty() ) {

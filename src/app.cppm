@@ -96,8 +96,10 @@ struct Files
 struct App
 {
         Files files;
+        sq::gui::LayoutBook book; // the reading: squared's, as the build's
         sq::gui::NameSchema schema;
-        std::vector<sqgui::Read> layouts;      // every file read as far as its kind
+        std::vector<sqgui::Read>
+            layouts; // every file read as far as its kind (in book)
         std::vector<sqgui::Compiled> compiled; // each that checked
         sq::gui::FileProblems problems;
         bool names_unreadable = false;
@@ -107,15 +109,15 @@ struct App
 {
     App app;
     app.files = files;
-    std::vector<std::string> identifiers;
-    if( !files.names.empty() &&
-        !sqgui::read_schema( files.names, app.schema, identifiers, app.problems ) ) {
-        app.names_unreadable = true;
-    }
-    if( !files.layouts.empty() ) {
-        app.layouts = sqgui::read_layouts( files.layouts, app.problems );
-        app.compiled = sqgui::compile( app.layouts, app.schema, app.problems );
-    }
+    sq::gui::LayoutBook::Place place;
+    place.names = files.names;
+    place.layouts = files.layouts;
+    app.book.read(place);
+    app.names_unreadable = app.book.names_unreadable();
+    app.schema = app.book.schema();
+    app.compiled = app.book.compile_all();
+    app.problems = app.book.problems();
+    app.layouts = sqgui::reads_of(app.book);
     return app;
 }
 
@@ -187,65 +189,12 @@ struct App
 // --- walking a layout file's nodes -----------------------------------------
 
 /// One node of a layout file: its path (rows[1][0], rows[3][0].rows[0][1],
-/// rows[4][0].node), its depth, and its JSON.
-struct Visit
-{
-        std::string path;
-        int depth = 0;
-        const JsonValue *node = nullptr;
-};
-
-void walk_rows( const JsonValue &rows, const std::string &path, int depth, std::vector<Visit> &out );
-
-void walk_node( const JsonValue &node, const std::string &path, int depth, std::vector<Visit> &out )
-{
-    out.push_back( { path, depth, &node } );
-    if( const JsonValue *rows = node.find( "rows" ) ) {
-        walk_rows( *rows, path + ".rows", depth + 1, out );
-    }
-    if( const JsonValue *child = node.find( "node" ); child != nullptr && child->object_if() != nullptr ) {
-        walk_node( *child, path + ".node", depth + 1, out );
-    }
-    if( const JsonValue *row = node.find( "row" ); row != nullptr && row->object_if() != nullptr ) {
-        walk_node( *row, path + ".row", depth + 1, out );
-    }
-    if( const JsonValue *nodes = node.find( "nodes" ); nodes != nullptr && nodes->array_if() != nullptr ) {
-        std::size_t i = 0;
-        for( const JsonValue &each : *nodes->array_if() ) {
-            if( each.object_if() != nullptr ) {
-                walk_node( each, std::format( "{}.nodes[{}]", path, i ), depth + 1, out );
-            }
-            ++i;
-        }
-    }
-}
-
-void walk_rows( const JsonValue &rows, const std::string &path, int depth, std::vector<Visit> &out )
-{
-    const JsonValue::Array *list = rows.array_if();
-    if( list == nullptr ) {
-        return;
-    }
-    for( std::size_t r = 0; r < list->size(); ++r ) {
-        const JsonValue::Array *cells = ( *list )[r].array_if();
-        if( cells == nullptr ) {
-            continue;
-        }
-        for( std::size_t c = 0; c < cells->size(); ++c ) {
-            if( ( *cells )[c].object_if() != nullptr ) {
-                walk_node( ( *cells )[c], std::format( "{}[{}][{}]", path, r, c ), depth, out );
-            }
-        }
-    }
-}
+/// rows[4][0].node), its depth, and its JSON (squared's walk, the build's paths).
+using Visit = sq::gui::LayoutVisit;
 
 [[nodiscard]] std::vector<Visit> nodes_of( const JsonValue &root )
 {
-    std::vector<Visit> out;
-    if( const JsonValue *rows = root.find( "rows" ) ) {
-        walk_rows( *rows, "rows", 0, out );
-    }
-    return out;
+  return sq::gui::layout_visits(root);
 }
 
 /// A node's keys as words: its type first, then text, bind, tap, style, the rest by name.
@@ -323,38 +272,15 @@ void walk_rows( const JsonValue &rows, const std::string &path, int depth, std::
 
 // --- navigation: a tap's first word ----------------------------------------
 
-struct Edge
-{
-        std::string from;
-        std::string verb;   // push, replace, open, close, back, quit, do, set
-        std::string target; // a layout or a C++ screen; empty for close, back, quit
-        std::string path;   // where the tap is
-};
+/// A tap: the layout it is in, its first word (push, replace, open, close,
+/// back, quit, do, set), what it names, and where it is.
+using Edge = sq::gui::LayoutTap;
 
 [[nodiscard]] std::vector<Edge> edges_of( const App &app )
 {
-    std::vector<Edge> out;
-    for( const sqgui::Read &layout : app.layouts ) {
-        for( const Visit &visit : nodes_of( layout.root ) ) {
-            const std::string tap = text_of( visit.node->find( "tap" ) );
-            if( tap.empty() ) {
-                continue;
-            }
-            const std::size_t space = tap.find( ' ' );
-            Edge edge{ layout.layout.name, tap.substr( 0, space ), {}, visit.path + ".tap" };
-            if( space != std::string::npos ) {
-                std::string rest = tap.substr( space + 1 );
-                edge.target = rest.substr( 0, rest.find( ' ' ) );
-            }
-            out.push_back( std::move( edge ) );
-        }
-    }
-    return out;
+  return app.book.taps();
 }
 
-[[nodiscard]] bool navigates( std::string_view verb )
-{
-    return verb == "push" || verb == "replace" || verb == "open";
-}
+using sq::gui::navigates;
 
 } // namespace sqgui

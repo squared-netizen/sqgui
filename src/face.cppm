@@ -18,6 +18,9 @@
 // window face shows the pixels). The node selected in the outline is drawn
 // inverse in the preview. Problems for the layout shown replace the help line.
 //
+// The layouts are read through squared's LayoutBook (sqgui.app), as the build
+// and sqIDE read them; a tap is followed as squared reads it (read_tap).
+//
 // Face is a model and a drawing, with no terminal of its own: run() gives it
 // one (sq::tui::Terminal), and the tests drive it through sq::tui::Test.
 
@@ -163,14 +166,12 @@ void Face::select_layout( std::size_t index )
 
 void Face::open_layout( std::string_view name )
 {
-    for( std::size_t i = 0; i < app_.layouts.size(); ++i ) {
-        if( app_.layouts[i].layout.name == name ) {
-            back_.push_back( layout_ );
-            select_layout( i );
-            message_.clear();
-            return;
-        }
-    }
+  if (const std::optional<std::size_t> i = app_.book.index_of(name)) {
+    back_.push_back(layout_);
+    select_layout(*i);
+    message_.clear();
+    return;
+  }
     message_ = app_.schema.has_screen( name ) ? std::format( "{} is a C++ screen: no layout to show", name )
                                               : std::format( "no layout {}", name );
 }
@@ -212,19 +213,22 @@ bool Face::key( const sq::tui::Key &key )
             // Follow the node's tap, as the preview would: push, replace and
             // open go to that layout; back and close come back.
             const std::string tap = text_of( visits_[node_].node->find( "tap" ) );
-            const std::size_t space = tap.find( ' ' );
-            const std::string verb = tap.substr( 0, space );
-            if( navigates( verb ) && space != std::string::npos ) {
-                const std::string rest = tap.substr( space + 1 );
-                open_layout( rest.substr( 0, rest.find( ' ' ) ) );
-            } else if( ( verb == "back" || verb == "close" ) && !back_.empty() ) {
-                const std::size_t to = back_.back();
-                back_.pop_back();
-                select_layout( to );
-            } else if( !tap.empty() ) {
-                message_ = std::format( "tap: {}  (a telegram: shown, sent nowhere)", tap );
+            using sq::gui::TapKind;
+            const sq::gui::Tap read = sq::gui::read_tap(tap);
+            if (read.kind == TapKind::push || read.kind == TapKind::replace ||
+                read.kind == TapKind::open) {
+              open_layout(read.target);
+            } else if ((read.kind == TapKind::back ||
+                        read.kind == TapKind::close) &&
+                       !back_.empty()) {
+              const std::size_t to = back_.back();
+              back_.pop_back();
+              select_layout(to);
+            } else if (!tap.empty()) {
+              message_ = std::format(
+                  "tap: {}  (a telegram: shown, sent nowhere)", tap);
             } else {
-                message_ = "no tap here";
+              message_ = "no tap here";
             }
         }
     } else if( key == 'b' || key.name == KeyName::escape || key.name == KeyName::backspace ) {

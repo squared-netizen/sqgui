@@ -938,13 +938,7 @@ int make_layout(const App &app, std::string_view name, std::string_view kind,
 
 /// Where squared_main pushes its first screen: the C++ file, the name's
 /// place in it, and the name (`app.stage.push(layouts::landing)`).
-struct Landing {
-  fs::path file;
-  std::string text;
-  std::size_t at = 0; // the name's first byte
-  std::string name;
-  std::size_t line = 1;
-};
+using Landing = sq::gui::LayoutLanding;
 
 /// The landing screen, from the app's C++ (the folder beside layouts/,
 /// src/): the first `push(layouts::NAME)` in squared_main's body.
@@ -952,53 +946,8 @@ struct Landing {
   if (app.files.layouts.empty()) {
     return std::unexpected("no layouts folder (--app DIR, --layouts DIR)");
   }
-  const fs::path src = fs::path(app.files.layouts).parent_path() / "src";
-  std::vector<fs::path> sources;
-  std::error_code error;
-  for (const fs::directory_entry &entry :
-       fs::recursive_directory_iterator(src, error)) {
-    if (entry.path().extension() == ".cpp") {
-      sources.push_back(entry.path());
-    }
-  }
-  std::ranges::sort(sources);
-  static const std::regex definition(R"(squared_main\s*\([^)]*\)\s*\{)");
-  static const std::regex push(R"(\.\s*push\s*\(\s*layouts\s*::\s*(\w+))");
-  for (const fs::path &file : sources) {
-    auto text = read_text(file);
-    if (!text) {
-      continue;
-    }
-    std::smatch head;
-    if (!std::regex_search(*text, head, definition)) {
-      continue;
-    }
-    // The body: to the brace that closes it.
-    const std::size_t open =
-        static_cast<std::size_t>(head.position(0) + head.length(0));
-    std::size_t close = open;
-    for (int depth = 1; close < text->size() && depth > 0; ++close) {
-      depth += (*text)[close] == '{' ? 1 : (*text)[close] == '}' ? -1 : 0;
-    }
-    const std::string body = text->substr(open, close - open);
-    std::smatch found;
-    if (!std::regex_search(body, found, push)) {
-      return std::unexpected(std::format(
-          "{}: squared_main pushes no layout (a C++ screen, or none)",
-          file.string()));
-    }
-    Landing landing;
-    landing.at = open + static_cast<std::size_t>(found.position(1));
-    landing.name = found.str(1);
-    landing.line =
-        1 + static_cast<std::size_t>(std::ranges::count(
-                text->begin(),
-                text->begin() + static_cast<std::ptrdiff_t>(landing.at), '\n'));
-    landing.file = file;
-    landing.text = std::move(*text);
-    return landing;
-  }
-  return std::unexpected(std::format("no squared_main under {}", src.string()));
+  return sq::gui::find_landing(fs::path(app.files.layouts).parent_path() /
+                               "src");
 }
 
 /// squared's built-in screens an app adds by name: its type, and the module

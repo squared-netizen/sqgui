@@ -33,16 +33,15 @@ namespace
 {
 
 namespace fs = std::filesystem;
-using sqgui::Compiled;
-using sqgui::plural;
-using sqgui::read_file;
-using sqgui::identifier_of;
 using sq::gui::FileProblems;
 using sq::gui::Layout;
 using sq::gui::LayoutKind;
 using sq::gui::LayoutNode;
 using sq::messaging::ValueType;
 using sq::messaging::Verb;
+using sqgui::Compiled;
+using sqgui::plural;
+using sqgui::read_file;
 
 /// Write `text` to `path` unless it holds it already; whether it was written.
 [[nodiscard]] bool write_if_changed( const fs::path &path, const std::string &text )
@@ -535,21 +534,26 @@ int main( int argc, char **argv )
         return usage();
     }
 
-    FileProblems problems;
-    sq::gui::NameSchema schema;
-    std::vector<std::string> identifiers;
-    if( !given->names.empty() && !sqgui::read_schema( given->names, schema, identifiers, problems ) ) {
-        std::fprintf( stderr, "sqgen: %s could not be read\n", given->names.c_str() );
-        return 1;
+    // squared's reading (sq::gui::LayoutBook), as sqgui and sqIDE read.
+    sq::gui::LayoutBook book;
+    sq::gui::LayoutBook::Place place;
+    place.names = given->names;
+    place.layouts = given->layouts;
+    book.read(place);
+    if (book.names_unreadable()) {
+      std::fprintf(stderr, "sqgen: %s could not be read\n",
+                   given->names.c_str());
+      return 1;
     }
-    std::vector<Compiled> layouts;
-    if( !given->layouts.empty() ) {
-        if( !fs::is_directory( given->layouts ) ) {
-            std::fprintf( stderr, "sqgen: %s is not a directory\n", given->layouts.c_str() );
-            return 1;
-        }
-        layouts = sqgui::compile_layouts( given->layouts, schema, problems );
+    if (!given->layouts.empty() && !fs::is_directory(given->layouts)) {
+      std::fprintf(stderr, "sqgen: %s is not a directory\n",
+                   given->layouts.c_str());
+      return 1;
     }
+    const std::vector<Compiled> layouts = book.compile_all();
+    const FileProblems &problems = book.problems();
+    const sq::gui::NameSchema &schema = book.schema();
+    const std::vector<std::string> &identifiers = book.key_identifiers();
     if( !problems.empty() ) {
         for( const sq::gui::FileProblem &problem : problems ) {
             std::fprintf( stderr, "sqgen: %s: %s\n", problem.where.c_str(), problem.what.c_str() );

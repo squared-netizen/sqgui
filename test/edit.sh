@@ -208,4 +208,15 @@ cp -r "$layouts" "$shaped/sq/layouts"
 grep -q landing "$work/shaped.txt" || die "shape: sq/layouts read: $(cat "$work/shaped.txt")"
 "$sqgui" --app "$shaped/sq_app" set landing 'rows[0][0].text' Shaped > /dev/null || die "shape: set"
 grep -q Shaped "$shaped/sq/layouts/landing.json" || die "shape: written in sq/layouts"
-ok "shape: sq/layouts and sq/names.json beside sq_app"
+# squared_main in sq_app/src, as the Android template writes it: add and
+# landing find it there, not in sq/src.
+mkdir -p "$shaped/sq_app/src"
+printf '// the app\nimport squared;\n\nvoid squared_main(sq::App& app)\n{\n    app.stage.push(layouts::landing);\n}\n' > "$shaped/sq_app/src/main.cpp"
+printf 'app = {name = "shaped", package = "a.shaped"}\ninclude("sq/build/template.lua")\n' > "$shaped/build.lua"
+"$sqgui" --app "$shaped/sq_app" landing | grep -q "^landing .*sq_app/src/main.cpp" || die "shape: landing read from sq_app/src"
+rm -f "$shaped/sq/layouts/settings.json" # the fixture's own: add refuses beside it
+"$sqgui" --app "$shaped/sq_app" add settings > /dev/null 2> "$work/err.txt" || die "shape: add settings: $(cat "$work/err.txt")"
+grep -q 'sq::start_settings(app.stage, "a.shaped");' "$shaped/sq_app/src/main.cpp" || die "shape: add's line: $(cat "$shaped/sq_app/src/main.cpp")"
+[ -f "$shaped/sq_app/assets/settings.json" ] || die "shape: add's settings.json"
+grep -q '"settings"' "$shaped/sq/names.json" || die "shape: names.json's screens: $(cat "$shaped/sq/names.json")"
+ok "shape: sq/layouts and sq/names.json beside sq_app; squared_main in sq_app/src"

@@ -40,6 +40,10 @@ struct Files
 {
         std::string names;   // empty: none
         std::string layouts; // empty: none
+        /// The app's C++, where squared_main is: sq_app/src beside sq/layouts
+        /// (the workspace's shape), or the app's own src in the older shape.
+        /// Empty: beside the layouts folder.
+        std::string code;
 };
 
 /// square's answer: the workspace's app and layouts roles (square --json info).
@@ -87,6 +91,9 @@ struct Files
             files.names = names.string();
             break;
         }
+    }
+    if( !app.empty() && fs::is_directory( root / app / "src", error ) ) {
+        files.code = ( root / app / "src" ).string();
     }
     return files;
 }

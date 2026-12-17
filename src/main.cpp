@@ -946,8 +946,10 @@ using Landing = sq::gui::LayoutLanding;
   if (app.files.layouts.empty()) {
     return std::unexpected("no layouts folder (--app DIR, --layouts DIR)");
   }
-  return sq::gui::find_landing(fs::path(app.files.layouts).parent_path() /
-                               "src");
+  return sq::gui::find_landing(
+      app.files.code.empty()
+          ? fs::path(app.files.layouts).parent_path() / "src"
+          : fs::path(app.files.code));
 }
 
 /// squared's built-in screens an app adds by name: its type, and the module
@@ -1437,6 +1439,10 @@ int main(int argc, char **argv) {
       }
       if (fs::is_directory(at / "layouts", error)) {
         files.layouts = (at / "layouts").string();
+      }
+      // squared_main: in the app's own src, whichever shape.
+      if (fs::is_directory(dir / "src", error)) {
+        files.code = (dir / "src").string();
       }
     }
     if (names_file) {

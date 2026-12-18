@@ -2,7 +2,9 @@
 
 Status: **draft, 2026-12-17.** The vision below is drafted from Jesse's
 words and waits for him to confirm or correct it. Nothing in this plan is
-built until it does. Process: squared `docs/guidelines/planning.md`.
+built until it does. Jesse answered the eight questions at the end on
+2026-12-18: the editor is for him but built polished, landscape only.
+Process: squared `docs/guidelines/planning.md`.
 
 Research: [../research/gui-editor.md](../research/gui-editor.md).
 
@@ -44,7 +46,9 @@ Drafted vision:
    holds the file in memory, compiles only the changed layout. An edit
    shows within one frame on the phone. The `sqgui` program stays for
    scripts, on the same module.
-2. **Undo and redo in memory**, merged (a drag is one step), labelled.
+2. **Undo and redo**, merged (a drag is one step), labelled; kept in memory
+   while sqIDE runs, or saved across restarts, as a setting (Jesse,
+   2026-12-18).
 3. **Structure you can see**: an outline of rows and cells, a Blueprint
    toggle on the preview; a row, a column and a cell can each be selected;
    empty cells, spans and hidden cells shown.
@@ -54,32 +58,44 @@ Drafted vision:
    below, move, wrap in table, flow or scroll, unwrap, duplicate, delete;
    each a button and a key, each one undo step.
 6. **No accidental edits**: pan, zoom and scroll never change the file; a
-   move starts only from a Move command or a held handle; the selection's
+   move starts only from a Move command or by holding the selected widget
+   and dragging it to a drawn target (Jesse, 2026-12-18); the selection's
    handles win hit tests with 48-unit zones.
 7. **Back goes up a level**: cell, row, table, then out.
 8. **Events**: on a button's Tap, choose navigation, an existing address,
-   or **New address**, then **Open in model** in Code.
+   or **New address**, which also writes an empty C++ handler in the model
+   and opens it in Code (Jesse, 2026-12-18).
 9. **Checks as you edit** (exists): an edit the build would stop for is not
    saved, and the reason is shown.
+10. **Landscape** (Jesse, 2026-12-18: "just landscape. like sprite
+    studio."): the editor is laid out for a phone held sideways.
+11. **Layers with alignment**: a widget can sit over another (a HUD panel
+    over the game map), pinned to an edge or corner, and moves with the
+    screen size. sqgame's HUD sketch (sqgame `docs/research/hud-sketch/`)
+    is the first user, and its panels, keys and bindings are data the
+    editor edits.
+12. **Sample data** for bound addresses, kept beside the layout and never
+    shipped, so bars and numbers show while designing; later, live data
+    from a running game's systems (Jesse, 2026-12-18).
 
 ### Should
 
 - Multi-select (long press starts a selection mode with check boxes).
 - Copy, cut and paste nodes as JSON text.
-- Sample data for bound addresses, kept beside the layout, never shipped.
 - More preview checks: font scale, light and dark, Motif looks.
 - Code and the GUI editor share selection by path; saving JSON in Code
   updates the preview.
 - Properties: declared keys first, then "Add a key".
 - A tab-order view.
-- Live mode against sample data.
+- Live mode against sample data, then against a running game.
+- The pointer pad as a setting, off by default, for fine work (Jesse,
+  2026-12-18).
 
 ### Could
 
 - Make a component from a selection.
 - A connections view: each tap drawn as an arrow to its screen.
 - Read-only preview of screens built in C++.
-- Landscape editing.
 
 ### Extension options
 
@@ -114,7 +130,7 @@ Per file, merged and grouped, labelled, capped by bytes. sqgui's 50
 whole-file disk copies (`sqgui/src/main.cpp:420-505`) stay for the CLI only.
 
 - Repos: sqgui (an undo module both faces can use), sqIDE.
-- Waits on: question 8.
+- Undo lasts while sqIDE runs, or across restarts by setting (question 8).
 
 ### Sprint 3: Structure you can see
 
@@ -122,7 +138,8 @@ The outline of rows and cells as the editor's backbone; the Blueprint
 toggle; row, column and cell selection; the placement line in Properties.
 
 - Repos: sqIDE; squared if the outline is a list widget others need.
-- Waits on: question 1.
+- For Jesse, built polished: outline and canvas both, with the placement
+  rule shown on screen (question 1).
 
 ### Sprint 4: Commands that never surprise
 
@@ -133,12 +150,13 @@ This replaces the jumpy pointer behaviour reported on 2026-12-16.
 
 - Repos: sqgui (commands), sqIDE, squared (shared slop, long-press and
   double-tap numbers; developer guidelines 7.4).
-- Waits on: questions 2 and 3.
+- Hold and drag on the preview (question 2); the pointer pad becomes a
+  setting, off by default (question 3).
 
 ### Sprint 5: Wire a button to the model
 
 New address (adds to `names.json` with its verb and type), then Open in
-model. Whether the editor writes an empty handler waits on question 4.
+model, with an empty C++ handler written for it (question 4).
 
 - Repos: sqgui, sqIDE.
 
@@ -161,7 +179,9 @@ The four hooks above, built on the extension plan's data layer.
 - Write the GUI editor screen's component contract (squared
   `docs/guidelines/developer.md`, 7.5).
 - Add font scale and the Motif looks to the Sizes preview.
-- Add the sample-data file, if question 6 is yes.
+- Add the sample-data file beside each layout (question 6).
+- Look at SpriteStudio's landscape editor layout as the reference for the
+  landscape editor (question 7).
 - Record edit latency and memory in this plan after Sprints 1 and 2.
 
 ## Questions for Jesse
@@ -170,16 +190,25 @@ The four hooks above, built on the extension plan's data layer.
    JSON, or someone new to squared who never opens it? The first needs a
    lean outline plus Code; the second needs both outline and canvas
    polished, and the placement rule taught on screen.
+   Answered 2026-12-18: "Its for me but like 2".
 2. **Should a finger ever move a widget on the preview?** Either the
    preview only selects and moves are buttons, or you hold the selected
    widget and drag it to a drawn target.
+   Answered 2026-12-18: hold and drag.
 3. **Keep the pointer pad?** It is precise, but takes a strip of screen and
    is a second way to select.
+   Answered 2026-12-18: keep it as a setting.
 4. **A new action on a button:** should the editor only add the address and
    open the model, or also write an empty handler in C++?
+   Answered 2026-12-18: write the empty handler.
 5. **Do sqgame's screens need widgets at exact spots** (a health bar pinned
    over the map), or is a stack with alignment enough?
+   Answered 2026-12-18 with a sketch of sqgame's HUD and: "i want it to
+   be almost fully programmable." Read as layers with alignment.
 6. **Made-up values in the preview** for bound addresses? That means a
    sample file per layout.
+   Answered 2026-12-18: "sample date, eventually data from systems."
 7. **Portrait only on the phone at first?**
+   Answered 2026-12-18: "just landscape. like sprite studio."
 8. **Should undo survive closing the editor or restarting sqIDE?**
+   Answered 2026-12-18: "Allow either as an option."

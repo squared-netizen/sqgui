@@ -1,9 +1,10 @@
 # Plan: the GUI editor (sqgui and sqIDE's GUI editor screen)
 
-Status: **draft, 2026-12-17.** The vision below is drafted from Jesse's
-words and waits for him to confirm or correct it. Nothing in this plan is
-built until it does. Jesse answered the eight questions at the end on
-2026-12-18: the editor is for him but built polished, landscape only.
+Status: **vision confirmed 2026-12-20.** Jesse answered the eight
+questions at the end on 2026-12-18: the editor is for him but built
+polished, landscape only. On 2026-12-20 he confirmed the vision, with its
+extension options brought in line with squared's extension plan: "do that
+changes to match the rest and its good."
 Process: squared `docs/guidelines/planning.md`.
 
 Research: [../research/gui-editor.md](../research/gui-editor.md).
@@ -12,7 +13,7 @@ The editor is two parts: sqgui (the layout format, its compiler, its checks
 and its edit commands) and the GUI editor screen in sqIDE. This plan covers
 both; sqIDE's plans index points here.
 
-## Vision (draft, for Jesse to confirm)
+## Vision (confirmed 2026-12-20)
 
 Jesse's words this draws on:
 
@@ -25,7 +26,7 @@ Jesse's words this draws on:
 - 2026-12-14: "I am looking for minimal clutter." 2026-12-15: "no splits.
   Everything gets its own tab."
 
-Drafted vision:
+Vision, as confirmed:
 
 > The GUI editor lets a person build a squared screen on the phone without
 > guessing. It shows how the screen is built, rows of cells, so the person
@@ -100,8 +101,15 @@ Drafted vision:
 ### Extension options
 
 Through squared's standard extension facilities (squared
-`docs/plans/extensions.md`), as data a plugin cartridge carries; the editor
-never runs plugin C++ in its own process:
+`docs/plans/extensions.md`, confirmed 2026-12-20). Most hooks are data a
+plugin cartridge carries. A hook that needs speed, such as a canvas tool
+that paints tiles, can be a compiled library: a library signed by a key the
+user accepted runs inside the editor's process through `sq.plugin`, whose
+one C entry squared hides, so its author writes plain C++. Safe start is
+the net: if the editor crashes while a library is loaded, the next start
+offers to turn it off. Hooks work the same in every squared app, and
+nothing assumes clang or other build tools on the device; libraries arrive
+prebuilt through pkg or an archived `.sq`.
 
 | Hook | Use |
 |---|---|
@@ -169,10 +177,12 @@ when the JSON is saved in Code; copy and paste as JSON.
 
 ### Sprint 7: Plugin hooks
 
-The four hooks above, built on the extension plan's data layer.
+The four hooks above, built on the extension plan's data layer, and on
+its library layer for canvas tools.
 
 - Repos: sqgui, sqIDE, squared.
-- Waits on: squared's extension plan sprints 1 and 2, and sqgame's need.
+- Waits on: squared's extension plan sprints 1 to 3 (declarations, tool
+  protocol, the library boundary), and sqgame's need.
 
 ## Tasks
 

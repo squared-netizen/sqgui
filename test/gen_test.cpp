@@ -11,6 +11,7 @@
 
 #include <layouts.hpp>
 #include <names.hpp>
+#include <settings.hpp>
 
 import sq.gui;
 import sq.messaging;
@@ -51,6 +52,11 @@ static_assert( !decltype( names::counter_ticks )::takes_uid );
 static_assert( decltype( names::inventory )::takes_uid );
 static_assert( std::is_same_v<value_of<decltype( names::inventory_count )>, std::int64_t> );
 static_assert( names::inventory_count.name() == sq::messaging::Name( "inventory.count" ) );
+
+// settings.json's keys, as constants: a mistyped one fails to compile.
+static_assert( settings::sound_on == "sound.on" );
+static_assert( settings::sound_volume == "sound.volume" );
+static_assert( std::is_same_v<decltype( settings::sound_on ), const std::string_view> );
 
 void layouts_found()
 {
@@ -206,6 +212,32 @@ void runs_again()
     std::ofstream( blocked ) << "a file, not a folder";
     CHECK( run( "--names " + ( fixture / "names.json" ).string() + " --out " + blocked + "/gen", printed ) == 1 );
     CHECK( printed.find( "could not make" ) != std::string::npos );
+
+    // settings.json: its keys as constants; the old "sections" read the same;
+    // a key that is no C++ name, or two that make one name, is refused.
+    const fs::path cards = home / "cards.json";
+    std::ofstream( cards ) << R"({"sections": [{"title": "Code", "entries": [
+        {"type": "number", "key": "code.tab_width", "label": "Tab width", "describe": "Columns"},
+        {"type": "action", "label": "Clear"}]}]})";
+    CHECK( run( "--settings " + cards.string() + " --out " + ( home / "keys" ).string(), printed ) == 0 );
+    CHECK( printed.find( "0 keys, 0 layouts, 1 setting; 4 files changed" ) != std::string::npos );
+    const std::string keys = text_of( home / "keys" / "settings.hpp" );
+    CHECK( keys.find( "/// Tab width (number): Columns\n"
+                      "inline constexpr std::string_view code_tab_width{ \"code.tab_width\" };" ) !=
+           std::string::npos );
+    const fs::path clash = home / "clash.json";
+    std::ofstream( clash ) << R"({"cards": [{"title": "A", "entries": [
+        {"type": "toggle", "key": "a.b"}, {"type": "toggle", "key": "a_b"},
+        {"type": "toggle", "key": "a-b"}, {"type": "toggle", "key": "2d.on"}]}]})";
+    CHECK( run( "--settings " + clash.string() + out, printed ) == 1 );
+    const std::string said = clash.string();
+    CHECK( printed == "sqgen: " + said + ": \"a_b\": becomes settings::a_b, as \"a.b\" does: rename one\n" +
+                          "sqgen: " + said + ": \"a-b\": has a character a C++ name cannot (letters, digits, _ and . only)\n" +
+                          "sqgen: " + said + ": \"2d.on\": starts with a digit: not a C++ name\n" +
+                          "sqgen: 3 problems; nothing written\n" );
+    CHECK( !fs::exists( home / "out" ) );
+    CHECK( run( "--settings " + ( home / "none.json" ).string() + out, printed ) == 1 );
+    CHECK( printed.ends_with( "none.json: could not be read\nsqgen: 1 problem; nothing written\n" ) );
 
     // A button's icon (squared-core 1.9.0): written after row_uid, as
     // declared. Not in test/gen, the gate's fixture: sqgen had no icons.

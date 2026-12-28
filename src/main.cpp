@@ -87,7 +87,7 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "                      sq::start_settings, app.package's preferences),\n"
       "                      its import, names.json's screens (so a tap can\n"
       "                      push it), build.lua's app.libraries, and for\n"
-      "                      settings sq_app/assets/settings.json, its sections\n"
+      "                      settings sq_app/assets/settings.json, its cards\n"
       "  rename OLD NEW      a layout renamed: its file, every tap going to it,\n"
       "                      and squared_main's push when it is the landing\n"
       "  --force             save an edit the build would stop for\n"
@@ -967,11 +967,12 @@ struct BuiltIn {
   std::string_view asset_text = {};
 };
 constexpr std::array built_ins{
-    // The preferences opened, the sections of settings.json (the GUI
-    // editor's) added, the screen added: squared's start_settings.
+    // The preferences opened, the cards of settings.json (the GUI editor's)
+    // declared, the screen added: squared's start_settings (cards: squared
+    // with the settings cards; an older one reads only "sections").
     BuiltIn{"settings", "sq::SettingsScreen", "sq.settings", "settings",
             "sq::start_settings({stage}, \"{id}\");", "settings.json",
-            "{\"sections\": []}\n"},
+            "{\"cards\": []}\n"},
 };
 
 /// build.lua's app.<field> as written ("name = \"x\""), or "".

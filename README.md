@@ -31,7 +31,15 @@ word. The terminal face and then the window come next.
 sqmake           # build/sqgui-gen (squared: $SQUARED, ./squared, or the SDK's)
 sqmake test      # sqgui-gen on test/gen/, and a program built with what it wrote
 sqgui-gen --names sq_app/names.json --layouts sq_app/layouts --out build/gen
+sqgui-gen --settings sq_app/assets/settings.json --out build/gen  # settings.hpp
 ```
+
+`--settings` writes `settings.hpp`: every key in the app's settings.json as a
+constant in namespace `settings` (`code.tab_width` is `settings::code_tab_width`),
+so a mistyped key fails to compile. squared's preferences take the constant or
+the string in one call: `sq::preferences::current()->get_number( settings::code_tab_width )`.
+A key that is no C++ name, or two keys that make one, are refused and nothing is
+written.
 
 `tools/gate.sh SQGEN SQGUI_GEN DIR...` compares the two on app folders, byte
 for byte (phase 1's gate; CI runs it on squared-examples).

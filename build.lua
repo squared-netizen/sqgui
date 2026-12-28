@@ -89,9 +89,11 @@ local sqgui = exe{name = "sqgui", srcs = {"src/main.cpp"}, deps = {viewer}, flag
 local out = toolchain.build .. "/test/gen"
 local layouts_cpp = out .. "/layouts.cpp"
 local fixture = "test/gen"
-target{out = layouts_cpp, ins = {gen, fixture .. "/names.json", glob(fixture .. "/layouts/*.json")},
+target{out = layouts_cpp, ins = {gen, fixture .. "/names.json", fixture .. "/settings.json",
+                                 glob(fixture .. "/layouts/*.json")},
        desc = "sqgui-gen test/gen", cmds = {
-  {gen, "--names", fixture .. "/names.json", "--layouts", fixture .. "/layouts", "--out", out},
+  {gen, "--names", fixture .. "/names.json", "--layouts", fixture .. "/layouts",
+   "--settings", fixture .. "/settings.json", "--out", out},
   {"touch", layouts_cpp},
 }}
 local gen_test = exe{

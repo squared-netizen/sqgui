@@ -1,0 +1,10 @@
+{"cards": [
+  {"id": "sound", "title": "Sound",
+   "entries": [
+     {"type": "toggle", "key": "sound.on", "label": "Sound", "default": true,
+      "describe": "Plays the game's sounds"},
+     {"type": "number", "key": "sound.volume", "label": "Volume",
+      "least": 0, "most": 10, "step": 1, "default": 7},
+     {"type": "action", "label": "Test sound"}
+   ]}
+]}

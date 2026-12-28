@@ -3,7 +3,8 @@
 // output is sqgen's, byte for byte, its messages too ("sqgen: ..."), so a
 // build that called sqgen calls this and nothing else changes.
 //
-//   sqgui-gen [--names sq_app/names.json] [--layouts sq_app/layouts] --out build/gen
+//   sqgui-gen [--names sq_app/names.json] [--layouts sq_app/layouts]
+//             [--settings sq_app/assets/settings.json] --out build/gen
 //
 // Writes, into --out, only the files whose text changed (so nothing that
 // includes them rebuilds for nothing):
@@ -11,6 +12,8 @@
 //   names.hpp     every address as a typed key, in namespace names
 //   layouts.hpp   every layout, declared, in namespace layouts; all(), find()
 //   layouts.cpp   their node tables, in read-only data
+//   settings.hpp  with --settings: every setting's key as a constant, in
+//                 namespace settings, so a mistyped key fails to compile
 //
 // Every file is read and checked before anything is written: on any problem
 // each is printed, one line apiece, and nothing is written (exit 1). Built for
@@ -487,9 +490,113 @@ void layout_definition(std::ostringstream &out, const Compiled &layout) {
     return out.str();
 }
 
+/// One setting declared in settings.json: what settings.hpp names.
+struct DeclaredKey
+{
+        std::string key;
+        std::string identifier;
+        std::string note; ///< its label, type and description, for the comment
+};
+
+[[nodiscard]] std::string text_of( const sq::data::JsonValue *value )
+{
+    const std::string *text = value != nullptr ? value->string_if() : nullptr;
+    return text != nullptr ? *text : std::string();
+}
+
+/// settings.json's keys, in its order: its cards (or sections, the old name),
+/// their entries. Each problem goes into `problems`, one line apiece.
+[[nodiscard]] std::vector<DeclaredKey> settings_keys( const std::string &file,
+                                                      std::vector<std::string> &problems )
+{
+    std::vector<DeclaredKey> keys;
+    const std::optional<std::string> text = read_file( file );
+    if( !text ) {
+        problems.push_back( file + ": could not be read" );
+        return keys;
+    }
+    const auto parsed = sq::data::parse_json( *text );
+    if( !parsed.has_value() ) {
+        problems.push_back( file + ": not JSON" );
+        return keys;
+    }
+    const sq::data::JsonValue *cards = parsed->find( "cards" );
+    if( cards == nullptr ) {
+        cards = parsed->find( "sections" );
+    }
+    if( cards == nullptr || cards->array_if() == nullptr ) {
+        problems.push_back( file + ": no \"cards\" list" );
+        return keys;
+    }
+    for( const sq::data::JsonValue &card : *cards->array_if() ) {
+        const sq::data::JsonValue *entries = card.find( "entries" );
+        if( entries == nullptr || entries->array_if() == nullptr ) {
+            continue;
+        }
+        for( const sq::data::JsonValue &entry : *entries->array_if() ) {
+            const std::string key = text_of( entry.find( "key" ) );
+            const std::string where = file + ": \"" + key + "\"";
+            if( key.empty() ) {
+                continue; // an action needs none, and the app's check says the rest
+            }
+            const bool plain = std::ranges::all_of( key, []( char c ) {
+                return ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) ||
+                       ( c >= '0' && c <= '9' ) || c == '_' || c == '.';
+            } );
+            std::string why;
+            const std::string id = plain ? sq::gui::layout_identifier( key, why ) : std::string();
+            if( !plain ) {
+                why = "has a character a C++ name cannot (letters, digits, _ and . only)";
+            }
+            if( id.empty() ) {
+                problems.push_back( where + ": " + why );
+                continue;
+            }
+            const auto same = std::ranges::find( keys, id, &DeclaredKey::identifier );
+            if( same != keys.end() ) {
+                problems.push_back( where + ": becomes settings::" + id + ", as \"" + same->key +
+                                    "\" does: rename one" );
+                continue;
+            }
+            std::string note = text_of( entry.find( "label" ) );
+            if( const std::string type = text_of( entry.find( "type" ) ); !type.empty() ) {
+                note += note.empty() ? type : " (" + type + ")";
+            }
+            if( const std::string said = text_of( entry.find( "describe" ) ); !said.empty() ) {
+                note += ": " + said;
+            }
+            std::ranges::replace( note, '\n', ' ' );
+            keys.push_back( { .key = key, .identifier = id, .note = std::move( note ) } );
+        }
+    }
+    return keys;
+}
+
+[[nodiscard]] std::string settings_header( const std::vector<DeclaredKey> &keys,
+                                           const std::string &source )
+{
+    std::ostringstream out;
+    out << banner( source, "that file (Settings in the GUI editor)" );
+    out << "#pragma once\n\n";
+    out << "import std;\n\n";
+    out << "// A key for sq::preferences::current()->get_number( settings::code_tab_width ),\n";
+    out << "// or get_bool, get_choice, get_text: the same call takes the string.\n";
+    out << "namespace settings\n{\n\n";
+    for( const DeclaredKey &one : keys ) {
+        if( !one.note.empty() ) {
+            out << "/// " << one.note << "\n";
+        }
+        out << "inline constexpr std::string_view " << one.identifier << "{ " << literal( one.key )
+            << " };\n";
+    }
+    out << "\n} // namespace settings\n";
+    return out.str();
+}
+
 int usage()
 {
-    std::fprintf( stderr, "usage: sqgui-gen [--names FILE] [--layouts DIR] --out DIR\n" );
+    std::fprintf( stderr,
+                  "usage: sqgui-gen [--names FILE] [--layouts DIR] [--settings FILE] --out DIR\n" );
     return 2;
 }
 
@@ -498,6 +605,7 @@ struct Arguments
 {
         std::string names;
         std::string layouts;
+        std::string settings; ///< settings.json, for settings.hpp
         std::string out;
 };
 
@@ -513,6 +621,8 @@ struct Arguments
             read.names = argv[++i];
         } else if( argument == "--layouts" ) {
             read.layouts = argv[++i];
+        } else if( argument == "--settings" ) {
+            read.settings = argv[++i];
         } else if( argument == "--out" ) {
             read.out = argv[++i];
         } else {
@@ -554,11 +664,19 @@ int main( int argc, char **argv )
     const FileProblems &problems = book.problems();
     const sq::gui::NameSchema &schema = book.schema();
     const std::vector<std::string> &identifiers = book.key_identifiers();
-    if( !problems.empty() ) {
+    std::vector<std::string> settings_problems;
+    std::vector<DeclaredKey> keys;
+    if( !given->settings.empty() ) {
+        keys = settings_keys( given->settings, settings_problems );
+    }
+    if( !problems.empty() || !settings_problems.empty() ) {
         for( const sq::gui::FileProblem &problem : problems ) {
             std::fprintf( stderr, "sqgen: %s: %s\n", problem.where.c_str(), problem.what.c_str() );
         }
-        const std::size_t count = problems.size();
+        for( const std::string &problem : settings_problems ) {
+            std::fprintf( stderr, "sqgen: %s\n", problem.c_str() );
+        }
+        const std::size_t count = problems.size() + settings_problems.size();
         const std::string_view s = plural( count );
         std::fprintf( stderr, "sqgen: %zu problem%.*s; nothing written\n", count,
                       static_cast<int>( s.size() ), s.data() );
@@ -592,10 +710,18 @@ int main( int argc, char **argv )
     if( write_if_changed( out / "layouts.cpp", source ) ) {
         ++written;
     }
+    if( !given->settings.empty() &&
+        write_if_changed( out / "settings.hpp", settings_header( keys, given->settings ) ) ) {
+        ++written;
+    }
     std::string summary = std::to_string( schema.names.size() ) + " key";
     summary += plural( schema.names.size() );
     summary += ", " + std::to_string( layouts.size() ) + " layout";
     summary += plural( layouts.size() );
+    if( !given->settings.empty() ) {
+        summary += ", " + std::to_string( keys.size() ) + " setting";
+        summary += plural( keys.size() );
+    }
     summary += "; " + std::to_string( written ) + " file";
     summary += plural( written );
     std::printf( "  sqgen          %s changed\n", summary.c_str() );

@@ -155,8 +155,8 @@ printf 'app = {
 s landing landing > /dev/null
 s add settings > /dev/null || die "add settings"
 grep -q '^    sq::start_settings(app.stage, "test");$' "$work/app/src/main.cpp" || die "add: the line: $(cat "$work/app/src/main.cpp")"
-[ "$(cat "$work/sq_app/assets/settings.json")" = '{"sections": []}' ] || die "add: settings.json"
-printf '{"sections": [{"title": "Mine", "entries": []}]}\n' > "$work/sq_app/assets/settings.json"
+[ "$(cat "$work/sq_app/assets/settings.json")" = '{"cards": []}' ] || die "add: settings.json"
+printf '{"cards": [{"title": "Mine", "entries": []}]}\n' > "$work/sq_app/assets/settings.json"
 grep -q '^import sq.settings;$' "$work/app/src/main.cpp" || die "add: the import: $(cat "$work/app/src/main.cpp")"
 [ "$(s get landing 'rows[0][0].type' 2>/dev/null || true)" != "" ] || true
 grep -q '^  libraries = {"settings"},$' "$work/build.lua" || die "add: build.lua's libraries: $(cat "$work/build.lua")"

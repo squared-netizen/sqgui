@@ -67,6 +67,10 @@ remove_value(std::string_view text, const std::vector<Step> &path);
 move_value(std::string_view text, const std::vector<Step> &from,
            const std::vector<Step> &to);
 
+/// How many elements the list at `path` has (an empty path is the whole text).
+[[nodiscard]] std::expected<std::size_t, std::string>
+list_size(std::string_view text, const std::vector<Step> &path);
+
 /// A JSON string literal of `s`, escaped.
 [[nodiscard]] std::string json_string(std::string_view s);
 
@@ -429,12 +433,21 @@ list_of(std::string_view text, const std::vector<Step> &path) {
   return List{*parent, std::move(*elements)};
 }
 
-/// What stands between a list's elements: its first gap, else `otherwise`.
+/// What stands between a list's elements: its first gap; with one element
+/// on a line of its own, a line and its indent; else `otherwise`.
 [[nodiscard]] std::string separator_of(std::string_view text, const List &list,
                                        std::string_view otherwise = ", ") {
   if (list.elements.size() >= 2) {
     return std::string(text.substr(
         list.elements[0].end, list.elements[1].begin - list.elements[0].end));
+  }
+  if (list.elements.size() == 1) {
+    const std::string_view lead =
+        text.substr(list.span.begin + 1,
+                    list.elements[0].begin - list.span.begin - 1);
+    if (lead.contains('\n')) {
+      return "," + std::string(lead);
+    }
   }
   return std::string(otherwise);
 }
@@ -532,6 +545,23 @@ move_value(std::string_view text, const std::vector<Step> &from,
     return std::unexpected(without.error());
   }
   return insert_with(*without, to, moving, sep);
+}
+
+std::expected<std::size_t, std::string>
+list_size(std::string_view text, const std::vector<Step> &path) {
+  const auto found = find_value(text, path);
+  if (!found) {
+    return std::unexpected(found.error());
+  }
+  if (text[found->begin] != '[') {
+    return std::unexpected(
+        std::format("{}: not a list", where(path, path.size())));
+  }
+  const auto elements = elements_of(text, found->begin);
+  if (!elements) {
+    return std::unexpected("the file is not JSON");
+  }
+  return elements->size();
 }
 
 std::string json_string(std::string_view s) {

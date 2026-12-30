@@ -21,6 +21,20 @@ sqgui names                   # names.json's addresses, and the layouts using ea
 sqgui view                    # the terminal face: browse the layouts, drawn in cells
 ```
 
+The write commands change only the bytes they touch, check the result as the
+build would before it replaces the file, and `sqgui undo` / `sqgui redo` go
+back and forward (`sqgui --help` lists every one). The ones that move whole
+widgets:
+
+```sh
+sqgui duplicate home 'rows[1][0]'          # the same again, right after it
+sqgui nudge home 'rows[1][0]' up           # one step you can see: left, right, up, down
+sqgui wrap home 'rows[1][0]' flow          # around it: table, flow, scroll or stack
+sqgui unwrap home 'rows[1][0]'
+sqgui column home 'rows[1][0]' remove      # that cell's column, out of every row; or add
+sqgui size home 'rows[1][0]' width grow    # own, fill or grow; width or height
+```
+
 Each answers as words or, with `--json`, as JSON. sqgui finds the files by
 asking square (`square --json info`: the workspace's app and layouts), or
 `--app DIR` says. sqgui-gen and sqgui read through one module
@@ -60,6 +74,17 @@ for byte (phase 1's gate; CI runs it on squared-examples).
   the same; an edit rewrites only what it touched.
 - **sqgen lives here.** The build step that compiles layouts becomes
   `sqgui-gen`, headless, with no gui or GLES linked in.
+
+### Its edits, in another program
+
+`sqgui.edit`, `sqgui.structure` and `sqgui.history` (`src/*.cppm`) import the
+standard library only and touch no file: text in, text out. sqIDE's GUI editor
+carries copies of them, so an edit there and an edit here are one piece of code.
+`structure` holds the named commands (each answers with the new text, what to
+select next, and what it did in words); `history` holds undo and redo in memory,
+as the bytes that changed, up to a number of bytes, and can be saved and read
+back. [docs/plans/gui-editor-decisions.md](docs/plans/gui-editor-decisions.md)
+says why each command does what it does.
 
 sqgui asks square where the app, its layouts and its skin are, and shows
 what each dex shim does through `square explain`.

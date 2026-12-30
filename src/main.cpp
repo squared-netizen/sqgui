@@ -18,6 +18,10 @@
 //   sqgui insert LAYOUT PATH VALUE   put a widget or row into a list, at PATH's index
 //   sqgui remove LAYOUT PATH         take a widget or row out of its list
 //   sqgui move LAYOUT FROM TO        the widget or row at FROM, to be at TO
+//   sqgui duplicate LAYOUT PATH, nudge LAYOUT PATH left|right|up|down,
+//   sqgui wrap LAYOUT PATH table|flow|scroll|stack, unwrap LAYOUT PATH,
+//   sqgui column LAYOUT PATH add|remove, size LAYOUT PATH AXIS own|fill|grow
+//                                    the editor's commands (sqgui.structure)
 //   sqgui undo LAYOUT                the file as it was before sqgui's last edit
 //   sqgui batch LAYOUT EDITS         several edits as one: checked once, saved
 //                                    once, one step for undo
@@ -40,6 +44,7 @@ import sqgui.reading;
 import sqgui.app;
 import sqgui.face;
 import sqgui.edit;
+import sqgui.structure;
 import std;
 
 namespace {
@@ -71,6 +76,15 @@ int usage(std::FILE *out = stderr, int status = 2) {
       "                      PATH's index, or at the end (index = length)\n"
       "  remove LAYOUT PATH  take a widget or row out of its list\n"
       "  move LAYOUT FROM TO the widget or row at FROM, to be at TO\n"
+      "  duplicate LAYOUT PATH   the widget or row again, after it\n"
+      "  nudge LAYOUT PATH left|right|up|down   one step: past its neighbour,\n"
+      "                      into a row of its own, or into the next row\n"
+      "  wrap LAYOUT PATH table|flow|scroll|stack   the widget (or a row's\n"
+      "                      widgets) in a container, in its cell\n"
+      "  unwrap LAYOUT PATH  a container's content in its place\n"
+      "  column LAYOUT PATH add|remove   an empty column after the cell's, or\n"
+      "                      the cell's column out of every row\n"
+      "  size LAYOUT PATH width|height own|fill|grow   how it takes its cell\n"
       "  undo LAYOUT         put back the file as it was before sqgui's last "
       "edit\n"
       "  batch LAYOUT EDITS  several edits as one (one check, one undo step):\n"
@@ -745,6 +759,79 @@ int move(const App &app, std::string_view name, std::string_view from,
       [&](std::string_view text) { return sqgui::move_value(text, *a, *b); });
 }
 
+/// The editor's commands (sqgui.structure), as sqIDE's buttons run them:
+/// `words` the command's own, the layout's name among them.
+int structure(const App &app, const std::vector<std::string_view> &words,
+              bool force, bool as_json) {
+  const std::string_view command = words[0];
+  const std::string_view path = words[2];
+  if (!path_of(path)) {
+    return 2;
+  }
+  /// Which of `names` the word is; nothing, said, for another.
+  const auto one_of = [&](std::string_view word,
+                          std::initializer_list<std::string_view> names)
+      -> std::optional<std::size_t> {
+    const auto found = std::ranges::find(names, word);
+    if (found == names.end()) {
+      std::string list;
+      for (const std::string_view name : names) {
+        list += (list.empty() ? "" : ", ") + std::string(name);
+      }
+      std::println(stderr, "sqgui: {}: {}, not {}", command, list, word);
+      return std::nullopt;
+    }
+    return static_cast<std::size_t>(found - names.begin());
+  };
+  std::optional<std::size_t> which = 0;
+  std::optional<std::size_t> axis = 0;
+  if (command == "nudge") {
+    which = one_of(words[3], {"left", "right", "up", "down"});
+  } else if (command == "wrap") {
+    which = one_of(words[3], {"table", "flow", "scroll", "stack"});
+  } else if (command == "column") {
+    which = one_of(words[3], {"add", "remove"});
+  } else if (command == "size") {
+    axis = one_of(words[3], {"width", "height"});
+    which = one_of(words[4], {"own", "fill", "grow"});
+  }
+  if (!which || !axis) {
+    return 2;
+  }
+  const auto run = [&](std::string_view text) -> Changed {
+    if (command == "duplicate") {
+      return duplicate(text, path);
+    }
+    if (command == "nudge") {
+      return nudge(text, path, static_cast<Direction>(*which));
+    }
+    if (command == "wrap") {
+      return wrap(text, path, static_cast<Wrap>(*which));
+    }
+    if (command == "unwrap") {
+      return unwrap(text, path);
+    }
+    if (command == "column") {
+      return *which == 0 ? add_column(text, path, true)
+                         : remove_column(text, path);
+    }
+    return set_sizing(text, path, static_cast<Axis>(*axis),
+                      static_cast<Sizing>(*which));
+  };
+  const auto file = layout_file(app, words[1]);
+  const auto before = file ? read_text(*file) : std::nullopt;
+  if (!before) {
+    return 1;
+  }
+  const Changed made = run(*before);
+  if (!made) {
+    std::println(stderr, "sqgui: {}.json: {}", words[1], made.error());
+    return 1;
+  }
+  return save_edit(app, words[1], *file, *before, made->text, made->did, force,
+                   as_json);
+}
+
 /// One edit of a batch, as its command's words (["insert", PATH, VALUE]),
 /// to `text`: the text after it, or why not.
 [[nodiscard]] std::expected<std::string, std::string>
@@ -1401,8 +1488,14 @@ int main(int argc, char **argv) {
     return usage();
   }
   const std::string_view command = words[0];
+  constexpr std::array<std::string_view, 6> structural{
+      "duplicate", "nudge", "wrap", "unwrap", "column", "size"};
+  const bool shapes = std::ranges::contains(structural, command);
   const std::size_t want =
-      command == "show" || command == "undo" || command == "add"      ? 2
+      shapes ? (command == "size"                                ? 5
+                : command == "duplicate" || command == "unwrap" ? 3
+                                                                : 4)
+      : command == "show" || command == "undo" || command == "add"      ? 2
       : command == "get" || command == "unset" || command == "remove" ||
               command == "batch" || command == "rename"
           ? 3
@@ -1415,7 +1508,8 @@ int main(int argc, char **argv) {
       command != "view" && command != "set" && command != "unset" &&
       command != "undo" && command != "insert" && command != "remove" &&
       command != "move" && command != "batch" && command != "new" &&
-      command != "landing" && command != "add" && command != "rename") {
+      command != "landing" && command != "add" && command != "rename" &&
+      !shapes) {
     std::println(stderr, "sqgui: no command {} (sqgui --help)", command);
     return 2;
   }
@@ -1497,6 +1591,9 @@ int main(int argc, char **argv) {
   }
   if (command == "move") {
     return move(app, words[1], words[2], words[3], force, as_json);
+  }
+  if (shapes) {
+    return structure(app, words, force, as_json);
   }
   if (command == "undo") {
     return undo(app, words[1], as_json);

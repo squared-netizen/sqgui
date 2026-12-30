@@ -220,3 +220,28 @@ grep -q 'sq::start_settings(app.stage, "a.shaped");' "$shaped/sq_app/src/main.cp
 [ -f "$shaped/sq_app/assets/settings.json" ] || die "shape: add's settings.json"
 grep -q '"settings"' "$shaped/sq/names.json" || die "shape: names.json's screens: $(cat "$shaped/sq/names.json")"
 ok "shape: sq/layouts and sq/names.json beside sq_app; squared_main in sq_app/src"
+
+# The editor's commands (sqgui.structure), as sqIDE's buttons run them: each
+# one undo step, back to the file's bytes; a refusal says why and saves nothing.
+file=$shaped/sq/layouts/landing.json
+e() { "$sqgui" --app "$shaped/sq_app" "$@"; }
+cp "$file" "$work/landing.json"
+e duplicate landing 'rows[0][0]' > /dev/null
+[ "$(e get landing 'rows[0][1].text')" = Shaped ] || die "duplicate"
+e nudge landing 'rows[0][1]' down > /dev/null
+[ "$(e get landing 'rows[1][0].text')" = Shaped ] || die "nudge: a row of its own"
+e size landing 'rows[1][0]' width grow > /dev/null
+[ "$(e get landing 'rows[1][0].grow_x')" = true ] || die "size"
+e wrap landing 'rows[1][0]' flow > /dev/null
+[ "$(e get landing 'rows[1][0].nodes[0].text')" = Shaped ] || die "wrap"
+e unwrap landing 'rows[1][0]' > /dev/null
+[ "$(e get landing 'rows[1][0].text')" = Shaped ] || die "unwrap"
+e column landing 'rows[1][0]' add > /dev/null
+[ "$(e get landing 'rows[1][1].type')" = space ] || die "column add"
+e column landing 'rows[1][1]' remove > /dev/null
+! e get landing 'rows[1][1].type' > /dev/null 2>&1 || die "column remove"
+! e nudge landing 'rows[0][0]' up 2> "$work/err.txt" && grep -q 'at the top' "$work/err.txt" || die "nudge: refused"
+! e nudge landing 'rows[0][0]' sideways 2> /dev/null || die "nudge: a direction"
+for _ in 1 2 3 4 5 6 7; do e undo landing > /dev/null || die "structure: undo"; done
+cmp -s "$work/landing.json" "$file" || die "structure: back to the bytes: $(diff "$work/landing.json" "$file")"
+ok "duplicate, nudge, size, wrap, unwrap, column: one undo step each"

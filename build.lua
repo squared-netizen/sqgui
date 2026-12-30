@@ -79,9 +79,15 @@ end
 -- editor's problems are the build's, word for word.
 local reading = library{name = "sqgui_reading", srcs = {"src/reading.cppm"}, deps = deps, flags = {"-O2"}}
 local gen = exe{name = "sqgui-gen", srcs = {"gen/sqgui-gen.cpp"}, deps = {reading}, flags = {"-O2"}}
+-- The edits: a layout's text changed in place, the editor's named commands,
+-- undo and redo. The standard library alone, so sqIDE's editor carries these
+-- three files and edits in its own process (its tools/vendor_sqgui.sh;
+-- docs/plans/gui-editor.md, Sprint 1).
+local edit = library{name = "sqgui_edit", flags = {"-O2"},
+                     srcs = {"src/edit.cppm", "src/structure.cppm", "src/history.cppm"}}
 -- The editor: phase 2, the viewer's read commands (src/main.cpp).
-local viewer = library{name = "sqgui_viewer", srcs = {"src/app.cppm", "src/face.cppm", "src/edit.cppm"},
-                       deps = {reading, tui}, flags = {"-O2"}}
+local viewer = library{name = "sqgui_viewer", srcs = {"src/app.cppm", "src/face.cppm"},
+                       deps = {reading, edit, tui}, flags = {"-O2"}}
 local sqgui = exe{name = "sqgui", srcs = {"src/main.cpp"}, deps = {viewer}, flags = {"-O2"}}
 
 -- The test: sqgui-gen on the fixture, then a program compiled with what it
@@ -107,10 +113,13 @@ local gen_test = exe{
 -- The terminal face, driven through squared-tui's test bench (no terminal).
 local face_test = exe{name = "test/face_test", srcs = {"test/face_test.cpp"}, deps = {viewer},
                       flags = {'-DFIXTURE="' .. fixture .. '"'}, default = false}
-verb("test", {needs = {gen_test, sqgui, face_test, glob(fixture .. "/bad/**/*"), glob(fixture .. "/keyword/*")},
+local structure_test = exe{name = "test/structure_test", srcs = {"test/structure_test.cpp"},
+                           deps = {edit, reading}, default = false}
+verb("test", {needs = {gen_test, sqgui, face_test, structure_test, glob(fixture .. "/bad/**/*"), glob(fixture .. "/keyword/*")},
               call = function()
                 local failed = exec{gen_test} ~= 0
                 if exec{face_test} ~= 0 then failed = true end
+                if exec{structure_test} ~= 0 then failed = true end
                 if exec{"bash", "test/viewer.sh", sqgui} ~= 0 then failed = true end
                 if exec{"bash", "test/edit.sh", sqgui} ~= 0 then failed = true end
                 return failed and 1 or 0

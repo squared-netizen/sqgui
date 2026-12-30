@@ -59,8 +59,9 @@ life size, and a drag shows the rest. Fit goes between the two.
 Undo is the way back (guidelines: "Changes are written as they are made where
 they can be undone in a tap"). Words show at each letter and are one undo
 step; a choice shows at once; an address or a tap is written on Enter or when
-the field is left, and a wrong one says why under the field and stays there to
-be put right.
+the field is left. A wrong one stays in the field to be put right, and the
+message under the properties says why: one place for every message, always two
+lines tall, so no line of the properties moves for it.
 
 **D5. Add says where.** The palette opens over the preview from Add or from
 the outline's +, with where it will go written on it and four choices: before,
@@ -100,7 +101,7 @@ and a tap on it is still a tap.
 
 **D13. Edits run on the UI thread, saving on the model's.** The text is
 spliced, compiled and shown in the frame of the touch: no process, no other
-layout read. The file is written after, whole and renamed into place, by the
+layout read. 0.2 ms for a layout of 120 widgets on the build machine. The file is written after, whole and renamed into place, by the
 model's part, so storage that is slow never holds a frame.
 
 **D14. A file changed elsewhere is never overwritten.** Before a write, the
@@ -120,3 +121,66 @@ app needs it.
 **D17. Left out, on purpose:** copy and paste between screens, New address
 with its handler, sample data, font sizes, multi-select (Sprints 5 to 7 and
 the Should list). Duplicate covers the common case.
+
+**D18. A field's first tap chooses all it has.** A new widget comes with
+words ("Button") that nearly always change. Typing replaces them; a second
+tap puts the caret in them. squared's `TextField::set_select_on_focus`.
+
+**D19. The preview is laid out as the phone lays it out.** 720 units across,
+where the old one had 360: it showed widgets twice their size, and the audit
+measured the wrong screen. The ground is the look's own.
+
+**D20. The palette has every layout widget a hand can use:** Progress, Flow
+and Scroll were missing. A Number starts with whole steps.
+
+**D21. A button's Tap offers `push settings` before the app has it.** Chosen,
+it is added to the app first (`sqgui add settings`), then set. The old way was
+a card in the drawer that had to be found before the button.
+
+**D22. A container is named by the first thing in it** (`log...`), a custom
+node by its name's end, a widget that shows a value by the value's. sqgame's
+HUD is a stack of six tables: six tiles saying "table" told nothing.
+
+**D23. Column is one button with two choices,** add one after, delete it with
+its widgets. Two buttons that look alike and differ by a delete are one tap
+from a surprise.
+
+**D24. Upright, what is typed in is at the top,** the preview under it, the
+commands by the thumb. The keyboard has the bottom half, and nothing moves
+out of its way.
+
+**D25. Back is one step, and closes what is open first.** This was wrong in
+squared, in every app: a menu open, Back closed it and left the screen too.
+Fixed there (1.76.0).
+
+**D26. Undo after a restart is a setting, off** (his answer to question 8,
+"Allow either as an option"). Kept beside the workspace's other build files,
+so clearing a stale build clears it.
+
+## The same screen again (2026-12-30)
+
+The dice roller's screen, built in the new editor by touch alone, on the same
+host at the same size, no JSON opened:
+
+| | Before | After |
+|---|---|---|
+| Touches | 25, and not done | 39, done |
+| Rows done | 2 of 6 | 6 of 6 |
+| Widgets that landed in the wrong place | 3 | 0 |
+| The preview, of the picture's width | 8% | 49% |
+| Parts of the screen that moved after a tap | the canvas and the palette | none |
+| First edit after a start | never shown | the next frame |
+
+39 is: 8 widgets added (2 taps each), 6 words and 1 list of items typed (1
+tap each), 6 addresses chosen (2 taps each), one drag, one handle, and the
+taps that choose what they act on. sqIDE's test/editor_touch_test.cpp does
+the same work as events, every run of the tests, and fails if a tap moves any
+part of the screen.
+
+**Not checked:** nothing here has run on a phone. What to look for there:
+whether 48 units is enough for a finger on the rows, whether the keyboard
+covers a field, and how a hold feels.
+
+**Still clunky:** a new address is typed into names.json in Code (Sprint 5);
+no copy between screens (Sprint 6); a bound label shows its own words, not a
+sample value; a game's own widgets show as their names.

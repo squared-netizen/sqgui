@@ -120,11 +120,12 @@ prebuilt through pkg or an archived `.sq`.
 
 ## Sprints
 
-Being built since 2026-12-29, Sprints 1 to 4 in this order. What a small app
-built by touch showed first, and each choice taken on the way:
+Sprints 1 to 4 were built on 2026-12-29 and 30, in this order; 5 to 7 are
+next. What a small app built by touch showed first, each choice taken on the
+way, and the same app built again after:
 [gui-editor-decisions.md](gui-editor-decisions.md).
 
-### Sprint 1: Edits in one frame
+### Sprint 1: Edits in one frame (done in code, not yet measured on a phone)
 
 Link `sqgui/src/edit.cppm` and the checks into sqIDE. Hold the open file's
 text in memory, apply an edit as a splice, compile the one layout, update
@@ -136,7 +137,7 @@ with `popen` per edit and rereading every layout and descriptor
 - Done when: an edit shows in the first frame after the command, measured
   on the phone; memory before and after recorded.
 
-### Sprint 2: Undo and redo in memory
+### Sprint 2: Undo and redo in memory (done)
 
 Per file, merged and grouped, labelled, capped by bytes. sqgui's 50
 whole-file disk copies (`sqgui/src/main.cpp:420-505`) stay for the CLI only.
@@ -144,7 +145,7 @@ whole-file disk copies (`sqgui/src/main.cpp:420-505`) stay for the CLI only.
 - Repos: sqgui (an undo module both faces can use), sqIDE.
 - Undo lasts while sqIDE runs, or across restarts by setting (question 8).
 
-### Sprint 3: Structure you can see
+### Sprint 3: Structure you can see (done)
 
 The outline of rows and cells as the editor's backbone; the Blueprint
 toggle; row, column and cell selection; the placement line in Properties.
@@ -153,7 +154,7 @@ toggle; row, column and cell selection; the placement line in Properties.
 - For Jesse, built polished: outline and canvas both, with the placement
   rule shown on screen (question 1).
 
-### Sprint 4: Commands that never surprise
+### Sprint 4: Commands that never surprise (done, not yet tried on a phone)
 
 The structural commands as buttons and keys; Move only from a command or
 a held handle; bigger handle zones; tap, double tap and right-click (long
@@ -195,8 +196,11 @@ its library layer for canvas tools.
 - Add font scale and the Motif looks to the Sizes preview.
 - Add the sample-data file beside each layout (question 6).
 - Look at SpriteStudio's landscape editor layout as the reference for the
-  landscape editor (question 7).
-- Record edit latency and memory in this plan after Sprints 1 and 2.
+  landscape editor (question 7). Done: decision D1.
+- Record edit latency and memory in this plan after Sprints 1 and 2. On the
+  build machine: 0.2 ms an edit of a layout of 120 widgets, no process
+  started; a hundred undo steps hold a few kilobytes, 256 at most. On the
+  phone: to be measured.
 
 ## Questions for Jesse
 

@@ -120,6 +120,10 @@ prebuilt through pkg or an archived `.sq`.
 
 ## Sprints
 
+Being built since 2026-12-29, Sprints 1 to 4 in this order. What a small app
+built by touch showed first, and each choice taken on the way:
+[gui-editor-decisions.md](gui-editor-decisions.md).
+
 ### Sprint 1: Edits in one frame
 
 Link `sqgui/src/edit.cppm` and the checks into sqIDE. Hold the open file's
